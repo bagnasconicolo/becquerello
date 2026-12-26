@@ -14,8 +14,10 @@ The printer moves a collimated spectrometer over an object. At every point the p
 
 - Creality Ender 3 Pro, or another printer with Marlin firmware. The hot end is removed from the carriage and stays cold.
 - RadiaCode 110, connected by USB
-- A lead collimator and a printed holder
+- A lead collimator and a holder printed in PETG: [STL](hardware/becquerello-v1-holder.stl)
 - Optional: a USB or network webcam
+
+Building guide: https://becquerello.chicubo.it/build.html
 
 ## Try it without hardware
 
