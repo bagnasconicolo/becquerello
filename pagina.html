@@ -126,7 +126,7 @@ const mem = {
   set(k, v) { try { localStorage.setItem('bq.' + k, JSON.stringify(v)) } catch {} }
 };
 
-/* ---- stato ---- */
+// stato
 let S = null, M = null, Sp = null, sel = null, visto = '', inGiro = false, tAvviso = 0;
 let fin = mem.get('finestra') || [160, 480];
 const nomi = mem.get('nomi') || {};
@@ -216,7 +216,7 @@ async function cercaNomi() {
   for (const o of $('scelta').options) o.text = etichetta(o.value);
 }
 
-/* ---- dati ---- */
+// dati
 let giroDati = 0;
 async function aggiorna() {
   const id = $('scelta').value, n = ++giroDati;
@@ -249,7 +249,7 @@ function mostraFinestra() {
   $('righe').append(t);
 });
 
-/* ---- disegno ---- */
+// disegno
 const INF = [[0, 0, 4], [40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
 function colore(t) {
   t = Math.max(0, Math.min(1, t)) * 7;
@@ -358,7 +358,7 @@ function letture() {
   $('lettura').textContent = (sel ? `X ${mm(M.xs[sel[0]])}, Y ${mm(M.ys[sel[1]])} mm: ` : 'Media: ') + (n ? `${num(r, d)} ± ${num(s, d)}` : '0') + ` conteggi/s in ${num(Sp.secondi)} s`;
 }
 
-/* ---- interazione ---- */
+// interazione
 function scegli(i, j) { sel = [i, j]; disegnaMappa(); aggiorna() }
 $('mappa').onclick = e => {
   if (!G) return;
@@ -410,7 +410,7 @@ CAMPI.forEach(k => $(k).oninput = stima);
 $('giro').onclick = () => cmd({cmd: 'giro', ...par()}, LIBERA);
 $('nuova').onclick = () => cmd({cmd: 'nuova', nome: $('nome').value.trim(), ...par()}, LIBERA);
 
-/* ---- webcam: solo se è sullo schermo ---- */
+// webcam: solo se è sullo schermo
 let gira = true, inVista = false, scatto = false, tFoto = 0, vecchia = '';
 async function foto() {
   clearTimeout(tFoto);

@@ -34,7 +34,6 @@ def carica_conf():
     return c
 
 
-# ---------------------------------------------------------------- hardware
 class PosizionePersa(Exception):
     pass
 
@@ -159,7 +158,6 @@ class FintaSonda:
         return n, list(self.c), (9.0, 2.4, 0.0)
 
 
-# ---------------------------------------------------------------- scansione
 class Scansione:
     """Una cartella: meta.json + punti.csv (uno spettro completo per ogni sosta)."""
 
@@ -460,7 +458,6 @@ class Motore:
         return r
 
 
-# ---------------------------------------------------------------- web
 def foto_rete(url):
     """Scarica una foto JPEG da una telecamera di rete (accesso Basic, se indicato nell'URL)."""
     u = urlparse(url)
