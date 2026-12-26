@@ -1,0 +1,10 @@
+config.json
+config.json.tmp
+scansioni/
+*.log
+*.npz
+__pycache__/
+ambiente*/
+venv/
+.env
+*.HEIC

@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Becquerello</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23fff'/%3E%3Cpath d='M2 4h11v6H2zM19 4h11v6H19z'/%3E%3Cpath d='M14.5 1h3v14h-3z' fill='%23e00000'/%3E%3Cpath d='M3 24h7v6H3zM22 24h7v6h-7z' fill='%230000cc'/%3E%3Cpath d='M11 15h10v15H11z' fill='%23e00000'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#fff;--fg:#000;--mut:#595959;--lin:#b8b8b8;--blu:#0000cc;--sublu:#fff;--ros:#c80000;--vuoto:#e4e4e4;--fin:rgba(0,0,204,.13)}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f2f2f2;--mut:#a3a3a3;--lin:#4a4a4a;--blu:#8fa8ff;--sublu:#000;--ros:#ff5c50;--vuoto:#262626;--fin:rgba(143,168,255,.24)}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;max-width:1440px;padding:16px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left));background:var(--bg);color:var(--fg);font:16px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+header{display:flex;align-items:center;gap:12px}
+header svg{height:64px;width:auto;flex:none}
+h1{margin:0;color:var(--blu);font:bold 38px/1 "Times New Roman",Times,"Nimbus Roman",serif;letter-spacing:-.01em}
+header p{margin:5px 0 0;font-size:14px;line-height:1.2}
+h2{margin:0;font-size:16px;font-weight:700}
+button,select,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--fg);border-radius:0;min-height:44px;padding:0 14px}
+button{cursor:pointer;white-space:nowrap}
+button:disabled{opacity:.4;cursor:default}
+.pieno{background:var(--blu);border-color:var(--blu);color:var(--sublu)}
+.stop{border-color:var(--ros);color:var(--ros);font-weight:700}
+a{color:var(--blu)}
+:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+#stato{display:grid;grid-template-columns:1fr auto;gap:2px 16px;align-items:center;margin-top:14px;padding:12px 0 0;border-top:3px solid var(--ros)}
+#titolo{font-size:20px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+#dett{color:var(--mut)}
+#azioni{grid-column:2;grid-row:1/3}
+#barra{grid-column:1/3;height:6px;margin-top:10px;background:var(--vuoto)}
+#barra i{display:block;height:100%;width:0;background:var(--blu)}
+#avviso{grid-column:1/3;padding-top:8px}
+#avviso.err{color:var(--ros);font-weight:700}
+main{display:grid;gap:28px;margin-top:20px}
+section{min-width:0}
+.testa{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-bottom:8px}
+.testa select{min-width:0;flex:1;max-width:420px;text-overflow:ellipsis}
+#righe{display:flex;flex-wrap:wrap;margin:0 0 12px;padding:1px 0 0 1px}
+#righe button{flex:1 0 auto;margin:-1px 0 0 -1px;padding:5px 10px;line-height:1.2;border-color:var(--lin)}
+#righe small{display:block;font-size:13px;color:var(--mut)}
+#righe [aria-pressed=true]{background:var(--blu);color:var(--sublu)}
+#righe [aria-pressed=true] small{color:inherit}
+sup{font-size:.7em;line-height:0}
+canvas{display:block;width:100%}
+#mappa{cursor:crosshair;touch-action:manipulation}
+#spettro{cursor:ew-resize;touch-action:pan-y;height:260px}
+.lett{min-height:24px;margin-top:6px}
+.kev{display:flex;align-items:center;gap:8px;margin-top:8px}
+.kev input{width:84px}
+#video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--vuoto)}
+#ora{color:var(--mut)}
+#comandi{margin-top:28px;border-bottom:1px solid var(--lin)}
+details{border-top:1px solid var(--lin)}
+summary{padding:12px 0;font-weight:700;cursor:pointer}
+.campi{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:12px;max-width:960px;margin-bottom:14px}
+.campi label{font-size:14px;color:var(--mut)}
+.campi input{display:block;width:100%;margin-top:3px;font-size:16px;color:var(--fg)}
+.campi .lungo{grid-column:1/-1}
+.fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+@media(min-width:960px){
+ body{padding-top:20px}
+ header svg{height:84px}h1{font-size:52px}header p{font-size:17px}
+ main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px 40px;align-items:start;grid-template-rows:auto 1fr}
+ #pm{grid-row:1/3}
+}
+</style>
+
+<header><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="20 -50 472 560"><path d="M256.0 262.0L466.0 367.0L256.0 472.0L46.0 367.0Z" fill="var(--bg)" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 352.0L226.0 367.0L226.0 273.5L196.0 258.5Z" fill="#ffe000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 352.0L226.0 367.0L226.0 273.5L256.0 258.5Z" fill="#ffe000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 243.5L256.0 258.5L226.0 273.5L196.0 258.5Z" fill="#ffe000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 352.0L286.0 367.0L286.0 298.9L256.0 283.9Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 352.0L286.0 367.0L286.0 298.9L316.0 283.9Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 268.9L316.0 283.9L286.0 298.9L256.0 283.9Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M166.0 367.0L196.0 382.0L196.0 297.5L166.0 282.5Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 367.0L196.0 382.0L196.0 297.5L226.0 282.5Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 267.5L226.0 282.5L196.0 297.5L166.0 282.5Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 367.0L256.0 382.0L256.0 147.0L226.0 132.0Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 367.0L256.0 382.0L256.0 147.0L286.0 132.0Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 117.0L286.0 132.0L256.0 147.0L226.0 132.0Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 367.0L316.0 382.0L316.0 326.6L286.0 311.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M346.0 367.0L316.0 382.0L316.0 326.6L346.0 311.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 296.6L346.0 311.6L316.0 326.6L286.0 311.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 382.0L226.0 397.0L226.0 169.9L196.0 154.9Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 382.0L226.0 397.0L226.0 169.9L256.0 154.9Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 139.9L256.0 154.9L226.0 169.9L196.0 154.9Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 382.0L286.0 397.0L286.0 234.3L256.0 219.3Z" fill="#ff8800" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 382.0L286.0 397.0L286.0 234.3L316.0 219.3Z" fill="#ff8800" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 204.3L316.0 219.3L286.0 234.3L256.0 219.3Z" fill="#ff8800" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M166.0 397.0L196.0 412.0L196.0 333.8L166.0 318.8Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 397.0L196.0 412.0L196.0 333.8L226.0 318.8Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 303.8L226.0 318.8L196.0 333.8L166.0 318.8Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 397.0L256.0 412.0L256.0 228.8L226.0 213.8Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 397.0L256.0 412.0L256.0 228.8L286.0 213.8Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 198.8L286.0 213.8L256.0 228.8L226.0 213.8Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 397.0L316.0 412.0L316.0 365.0L286.0 350.0Z" fill="#0088ff" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M346.0 397.0L316.0 412.0L316.0 365.0L346.0 350.0Z" fill="#0088ff" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 335.0L346.0 350.0L316.0 365.0L286.0 350.0Z" fill="#0088ff" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 412.0L226.0 427.0L226.0 371.6L196.0 356.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 412.0L226.0 427.0L226.0 371.6L256.0 356.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 341.6L256.0 356.6L226.0 371.6L196.0 356.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 412.0L286.0 427.0L286.0 374.7L256.0 359.7Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 412.0L286.0 427.0L286.0 374.7L316.0 359.7Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 344.7L316.0 359.7L286.0 374.7L256.0 359.7Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M242.0 94.0L176.0 94.0L176.0 48.0L242.0 48.0Z" fill="var(--fg)" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M270.0 94.0L336.0 94.0L336.0 48.0L270.0 48.0Z" fill="var(--fg)" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 132.0L256.0 34.0" stroke="#e00000" stroke-width="13" fill="none"/></svg><div><h1>Becquerello</h1><p>Collimated CNC Gamma Scanner</p></div></header>
+
+<div id="stato">
+ <div id="titolo">Collegamento…</div><div id="dett"></div>
+ <div id="azioni"><button id="ferma" class="stop" hidden>Ferma</button><button id="riprendi" class="pieno" hidden>Riprendi</button></div>
+ <div id="barra" role="progressbar" aria-label="Avanzamento" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+ <div id="avviso" role="status" hidden></div>
+</div>
+
+<main>
+ <section id="pm">
+  <div class="testa"><select id="scelta" aria-label="Scansione"></select><a id="scarica">Scarica</a></div>
+  <div id="righe" role="group" aria-label="Finestra di energia"></div>
+  <canvas id="mappa" tabindex="0" role="img" aria-label="Mappa del rateo di conteggio"></canvas>
+  <div id="lettura" class="lett" aria-live="polite"></div>
+ </section>
+ <section>
+  <div class="testa"><h2 id="tsp">Spettro</h2><button id="tutta" hidden>Tutta l’area</button></div>
+  <canvas id="spettro" role="img" aria-label="Spettro in energia"></canvas>
+  <div class="kev"><input id="e0" type="number" inputmode="decimal" aria-label="Energia minima, keV">–<input id="e1" type="number" inputmode="decimal" aria-label="Energia massima, keV">keV</div>
+ </section>
+ <section id="pv" hidden>
+  <div class="testa"><h2>Webcam</h2><span id="ora"></span><button id="pausa">Pausa</button></div>
+  <img id="video" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+ </section>
+</main>
+
+<div id="comandi" hidden>
+ <details><summary>Nuova scansione</summary>
+  <div class="campi">
+   <label>X min, mm<input id="x0" type="number" value="-90"></label><label>X max, mm<input id="x1" type="number" value="90"></label>
+   <label>Y min, mm<input id="y0" type="number" value="-90"></label><label>Y max, mm<input id="y1" type="number" value="75"></label>
+   <label>Passo, mm<input id="passo" type="number" value="5" min="1"></label><label>Tempo per punto, s<input id="sosta" type="number" value="20" min="1"></label>
+   <label>Passate<input id="passate" type="number" value="1" min="1"></label><label class="lungo">Nome<input id="nome" maxlength="60"></label>
+  </div>
+  <div class="fila"><button id="giro">Giro di prova</button><button id="nuova" class="pieno">Avvia</button><span id="stima"></span></div>
+ </details>
+ <details><summary>Stampante</summary>
+  <div class="fila"><button id="ricollega">Ricollega</button><button id="azzera">Azzera X e Y</button><button id="centro0">Vai al centro</button></div>
+  <div class="fila"><select id="d" aria-label="Spostamento"><option value="0.5">0,5 mm</option><option value="1">1 mm</option><option value="5" selected>5 mm</option><option value="20">20 mm</option></select><button data-j="-1,0">X −</button><button data-j="1,0">X +</button><button data-j="0,-1">Y −</button><button data-j="0,1">Y +</button></div>
+  <div class="fila" id="z" hidden><button data-z="5">Z +5</button><button data-z="1">Z +1</button><button data-z="-1">Z −1</button><button data-z="-0.2">Z −0,2</button></div>
+ </details>
+ <details><summary>Taratura</summary>
+  <div class="fila"><button id="centro">Imposta qui il centro</button></div>
+  <div class="campi"><label>Lato X misurato, mm<input id="lx" type="number" value="200" step="0.1"></label><label>Lato Y misurato, mm<input id="ly" type="number" value="200" step="0.1"></label></div>
+  <div class="fila"><button id="scala">Salva scala</button></div>
+ </details>
+</div>
+
+<script>
+'use strict';
+const $ = i => document.getElementById(i), K = new URLSearchParams(location.search).get('k') || '';
+const url = (p, o = {}) => p + '?' + new URLSearchParams({k: K, ...o});
+const num = (x, d = 0) => x.toLocaleString('it-IT', {minimumFractionDigits: d, maximumFractionDigits: d}).replace('-', '−');
+const mm = x => num(x, Number.isInteger(x) ? 0 : 1);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const mem = {
+  get(k) { try { return JSON.parse(localStorage.getItem('bq.' + k)) } catch { return null } },
+  set(k, v) { try { localStorage.setItem('bq.' + k, JSON.stringify(v)) } catch {} }
+};
+
+/* ---- stato ---- */
+let S = null, M = null, Sp = null, sel = null, visto = '', inGiro = false, tAvviso = 0;
+let fin = mem.get('finestra') || [160, 480];
+const nomi = mem.get('nomi') || {};
+
+async function api(p, o) {
+  const r = await fetch(url(p, o), {signal: AbortSignal.timeout(20000)}), d = await r.json();
+  if (!r.ok) throw Error(d.errore);
+  return d;
+}
+function avviso(t, fisso, err = true) {
+  $('avviso').textContent = t; $('avviso').hidden = !t; $('avviso').className = err ? 'err' : ''; tAvviso = fisso ? 0 : Date.now() + 8000;
+}
+async function cmd(b, domanda) {
+  if (domanda && !confirm(domanda)) return;
+  if (b.cmd == 'giro') inGiro = true;
+  try {
+    const r = await fetch(url('/api/comando'), {method: 'POST', body: JSON.stringify(b)}), d = await r.json();
+    if (!r.ok && b.cmd == 'giro') inGiro = false;
+    avviso(d.ok || d.errore, false, !r.ok);
+  } catch { avviso('Risposta non ricevuta: controlla lo stato prima di riprovare') }
+  leggiStato();
+}
+const quando = id => `${id.slice(6, 8)}/${id.slice(4, 6)} ${id.slice(9, 11)}:${id.slice(11, 13)}`;
+const etichetta = id => (nomi[id] ? nomi[id] + ' · ' : '') + quando(id);
+const perPunto = m => m.sosta + .3 + .02 * m.passo;
+function fine(sec) {
+  const t = new Date(Date.now() + sec * 1000), o = {hour: '2-digit', minute: '2-digit'};
+  if (t.toDateString() != new Date().toDateString()) o.weekday = 'short';
+  return t.toLocaleString('it-IT', o);
+}
+
+function mostraStato() {
+  const s = S, c = s.scan, va = s.fase == 'scansione', finita = c && c.fatti >= c.totale;
+  if (!va) inGiro = false;
+  const giro = va && (inGiro || finita);
+  let t, d = '';
+  if (giro) t = 'Giro di prova';
+  else if (c) {
+    t = c.meta.nome || quando(c.id);
+    d = `${num(c.fatti)} di ${num(c.totale)} punti`;
+    if (c.meta.passate > 1) d += ` · passata ${Math.min(c.meta.passate, Math.floor(c.fatti * c.meta.passate / c.totale) + 1)} di ${c.meta.passate}`;
+    d += va ? ` · fine ${fine((c.totale - c.fatti) * perPunto(c.meta))}` : finita ? ' · completata' : ' · ferma';
+  } else t = 'Nessuna scansione';
+  if (!s.collegata) d = 'Stampante scollegata';
+  else if (!va && !s.azzerata) d += (d ? ' · ' : '') + 'X e Y da azzerare';
+  else if (!va && !s.centro) d += (d ? ' · ' : '') + 'centro da impostare';
+  $('titolo').textContent = t; $('dett').textContent = d;
+  const q = c && !giro ? 100 * c.fatti / c.totale : 0;
+  $('barra').firstElementChild.style.width = q + '%'; $('barra').setAttribute('aria-valuenow', Math.round(q));
+  document.title = (va && !giro ? Math.floor(q) + '% · ' : '') + 'Becquerello';
+  $('ferma').hidden = !va; $('riprendi').hidden = va || !c || finita; $('riprendi').disabled = !s.azzerata;
+  $('comandi').hidden = va; $('z').hidden = !s.setup; $('pv').hidden = !s.webcam;
+  if (s.msg && !['Completata', 'Fermata'].includes(s.msg)) avviso(s.msg, true);
+  else if (!tAvviso || Date.now() > tAvviso) avviso('');
+}
+
+let inCorso = false;
+async function leggiStato() {
+  if (inCorso) return;
+  inCorso = true;
+  try {
+    S = await api('/api/stato');
+    mostraStato();
+    const c = S.scan, lista = S.scansioni.join();
+    if (c && c.meta.nome) nomi[c.id] = c.meta.nome;
+    if (lista != $('scelta').dataset.l) {
+      const prima = $('scelta').value;
+      $('scelta').dataset.l = lista;
+      $('scelta').replaceChildren(...S.scansioni.map(i => new Option(etichetta(i), i)));
+      $('scelta').value = c && (S.fase == 'scansione' || !prima) ? c.id : prima;
+      if ($('scelta').value != prima) cambia();
+      cercaNomi();
+    } else if (c && c.id == $('scelta').value && c.fatti != visto) aggiorna();
+    else disegnaMappa();
+  } catch (e) {
+    const chiave = /Chiave/.test(e.message);
+    $('titolo').textContent = chiave ? 'Chiave di accesso errata' : 'Collegamento perso';
+    $('dett').textContent = S && !chiave ? 'Dati fermi all’ultimo aggiornamento' : '';
+  }
+  inCorso = false;
+}
+async function cercaNomi() {
+  for (const i of S.scansioni) if (!(i in nomi)) {
+    try { nomi[i] = (await api('/api/mappa', {id: i, e0: 0, e1: 0})).meta.nome || '' } catch { continue }
+  }
+  mem.set('nomi', nomi);
+  for (const o of $('scelta').options) o.text = etichetta(o.value);
+}
+
+/* ---- dati ---- */
+let giroDati = 0;
+async function aggiorna() {
+  const id = $('scelta').value, n = ++giroDati;
+  if (!id) return;
+  const letti = S && S.scan && S.scan.id == id ? S.scan.fatti : visto;
+  try {
+    const [m, s] = await Promise.all([
+      api('/api/mappa', {id, e0: fin[0], e1: fin[1]}),
+      api('/api/spettro', {id, ...(sel ? {ix: sel[0], iy: sel[1]} : {})})]);
+    if (n != giroDati) return;
+    M = m; Sp = s; visto = letti;
+    disegna();
+  } catch (e) { if (n == giroDati) avviso('Dati non aggiornati: ' + e.message) }
+}
+function cambia() { sel = null; M = Sp = null; $('scarica').href = url('/scarica', {id: $('scelta').value}); disegna(); aggiorna() }
+function finestra(a, b) {
+  a = Math.max(0, Math.round(a)); b = Math.min(3000, Math.round(b));
+  if (!(b > a)) { mostraFinestra(); return }
+  fin = [a, b]; mem.set('finestra', fin); mostraFinestra(); aggiorna();
+}
+function mostraFinestra() {
+  $('e0').value = fin[0]; $('e1').value = fin[1];
+  for (const b of $('righe').children) b.setAttribute('aria-pressed', b.dataset.f == fin.join());
+}
+[['<sup>241</sup>Am', '60 keV', 45, 75], ['<sup>234</sup>Th', '93 keV', 80, 110], ['<sup>226</sup>Ra, <sup>235</sup>U', '186 keV', 165, 210],
+ ['<sup>212</sup>Pb', '239 keV', 210, 270], ['<sup>208</sup>Tl', '583 keV', 530, 640], ['Serie <sup>232</sup>Th', '160–480 keV', 160, 480], ['Tutto', '20–3000 keV', 20, 3000]
+].forEach(([n, e, a, b]) => {
+  const t = document.createElement('button');
+  t.innerHTML = `${n}<small>${e}</small>`; t.dataset.f = [a, b].join(); t.onclick = () => finestra(a, b);
+  $('righe').append(t);
+});
+
+/* ---- disegno ---- */
+const INF = [[0, 0, 4], [40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
+function colore(t) {
+  t = Math.max(0, Math.min(1, t)) * 7;
+  const i = Math.min(6, Math.floor(t));
+  return `rgb(${INF[i].map((a, k) => Math.round(a + (INF[i + 1][k] - a) * (t - i)))})`;
+}
+function tela(c, h) {
+  const w = c.clientWidth, r = window.devicePixelRatio || 1, W = Math.round(w * r), H = Math.round(h * r);
+  if (c.width != W || c.height != H) { c.width = W; c.height = H }
+  c.style.height = h + 'px';
+  const g = c.getContext('2d');
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  g.font = '13px "Helvetica Neue",Helvetica,Arial,sans-serif'; g.fillStyle = css('--fg');
+  return [g, w];
+}
+function disegna() { disegnaMappa(); disegnaSpettro(); letture() }
+
+let G = null;
+function disegnaMappa() {
+  const c = $('mappa');
+  if (!M) { tela(c, c.clientHeight || 300); G = null; return }
+  const nx = M.xs.length, ny = M.ys.length, p = M.meta.passo, sx = 54, dx = 58, su = 10, giu = 40;
+  const q = Math.min((c.clientWidth - sx - dx) / nx, Math.max(300, Math.min(innerHeight * .74, 760)) / ny);
+  const [g] = tela(c, Math.ceil(q * ny) + su + giu), fg = css('--fg'), L = q * nx, A = q * ny;
+  G = {q, sx, su, nx, ny};
+  const v = M.m.flat().filter(x => x != null);
+  let lo = v.length ? Math.min(...v) : 0, hi = v.length ? Math.max(...v) : 0;
+  const px = i => Math.round(sx + i * q), py = j => Math.round(su + j * q);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = M.m[j][i], a = px(i), b = py(ny - 1 - j);
+    g.fillStyle = x == null ? css('--vuoto') : colore(hi > lo ? (x - lo) / (hi - lo) : 0);
+    g.fillRect(a, b, px(i + 1) - a, py(ny - j) - b);
+  }
+  g.strokeStyle = fg; g.lineWidth = 1; g.strokeRect(sx + .5, su + .5, L, A);
+  // assi in mm, tacche al centro dei punti
+  const tacca = [1, 2, 5, 10, 20, 50].find(t => t >= p && t / p * q >= 38) || 50;
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let t = Math.ceil(M.xs[0] / tacca) * tacca; t <= M.xs[nx - 1]; t += tacca) {
+    const x = sx + ((t - M.xs[0]) / p + .5) * q;
+    g.fillRect(x, su + A, 1, 5); g.fillText(mm(t), x, su + A + 7);
+  }
+  g.fillText('X (mm)', sx + L / 2, su + A + 23);
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let t = Math.ceil(M.ys[0] / tacca) * tacca; t <= M.ys[ny - 1]; t += tacca) {
+    const y = su + (ny - .5 - (t - M.ys[0]) / p) * q;
+    g.fillRect(sx - 5, y, 5, 1); g.fillText(mm(t), sx - 7, y);
+  }
+  g.save(); g.translate(7, su + A / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center';
+  g.fillText('Y (mm)', 0, 0); g.restore();
+  // scala dei colori
+  if (v.length && hi > lo) {
+    const b = sx + L + 10;
+    for (let k = 0; k < A; k++) { g.fillStyle = colore(1 - k / A); g.fillRect(b, su + k, 12, 1.5) }
+    g.strokeRect(b + .5, su + .5, 12, A);
+    g.fillStyle = fg; g.textAlign = 'left'; const d = hi < 10 ? 2 : hi < 100 ? 1 : 0;
+    g.textBaseline = 'top'; g.fillText(num(hi, d), b + 16, su); g.fillText('s⁻¹', b + 16, su + 16);
+    g.textBaseline = 'bottom'; g.fillText(num(lo, d), b + 16, su + A);
+  }
+  if (sel) {
+    const a = px(sel[0]), b = py(ny - 1 - sel[1]);
+    g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeRect(a, b, q, q); g.lineWidth = 2; g.strokeStyle = '#fff'; g.strokeRect(a, b, q, q);
+  }
+  // testa della stampante
+  if (S && S.pos && S.scan && S.scan.id == M.id) {
+    const x = sx + ((S.pos[0] - M.xs[0]) / p + .5) * q, y = su + (ny - .5 - (S.pos[1] - M.ys[0]) / p) * q;
+    if (x >= sx && y >= su && x <= sx + L && y <= su + A) {
+      const r = Math.max(5, Math.min(q * .32, 12));
+      for (const [w, k] of [[5, '#000'], [2.5, '#00e5ff']]) { g.lineWidth = w; g.strokeStyle = k; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke() }
+    }
+  }
+}
+
+const E0 = 20, E1 = 3000, SX = 44, DX = 8, GIU = 38, ALT = 260;
+const ex = (e, w) => SX + Math.log(Math.max(e, E0) / E0) / Math.log(E1 / E0) * (w - SX - DX);
+const xe = (x, w) => E0 * Math.exp(Math.max(0, Math.min(1, (x - SX) / (w - SX - DX))) * Math.log(E1 / E0));
+const energia = k => Sp.calib[0] + Sp.calib[1] * k + Sp.calib[2] * k * k;
+function disegnaSpettro(prov) {
+  const [g, w] = tela($('spettro'), ALT), fg = css('--fg'), base = ALT - GIU, [a, b] = prov || fin;
+  g.fillStyle = css('--fin'); g.fillRect(ex(a, w), 6, ex(b, w) - ex(a, w), base - 6);
+  g.fillStyle = css('--blu'); g.fillRect(ex(a, w) - 1, 6, 2, base - 6); g.fillRect(ex(b, w) - 1, 6, 2, base - 6);
+  g.fillStyle = fg; g.fillRect(SX, base, w - SX - DX, 1); g.fillRect(SX, 6, 1, base - 6);
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (const e of [30, 60, 100, 200, 500, 1000, 2000]) { g.fillRect(ex(e, w), base, 1, 5); g.fillText(e, ex(e, w), base + 7) }
+  g.fillText('Energia (keV)', SX + (w - SX - DX) / 2, base + 22);
+  g.save(); g.translate(8, base / 2); g.rotate(-Math.PI / 2); g.textBaseline = 'middle'; g.fillText('Conteggi / 10 keV', 0, 0); g.restore();
+  if (!Sp || !Sp.secondi) return;
+  const N = 4, r = [];
+  for (let k = 0; k + N <= 1023; k += N) {  // l'ultimo canale raccoglie i fuori scala
+    const e = energia(k - .5), f = energia(k + N - .5);
+    if (f > E0 && e < E1) r.push([e, Math.min(f, E1), Sp.conteggi.slice(k, k + N).reduce((x, y) => x + y, 0) * 10 / (f - e)]);
+  }
+  const top = Math.max(10, ...r.map(x => x[2])) * 1.3, y = c => base - Math.max(0, Math.log(Math.max(c, .5) / .5) / Math.log(top / .5)) * (base - 10);
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let t = 1; t <= top; t *= 10) { g.fillRect(SX - 5, y(t), 5, 1); g.fillText(t < 1e4 ? num(t) : t / 1000 + 'k', SX - 7, y(t)) }
+  g.strokeStyle = fg; g.lineWidth = 1.4; g.beginPath(); g.moveTo(ex(r[0][0], w), base);
+  for (const [e, f, c] of r) { g.lineTo(ex(e, w), y(c)); g.lineTo(ex(f, w), y(c)) }
+  g.stroke();
+}
+function letture() {
+  $('tutta').hidden = !sel;
+  $('tsp').textContent = 'Spettro' + (sel && M ? `, X ${mm(M.xs[sel[0]])} Y ${mm(M.ys[sel[1]])}` : '');
+  if (!M || !Sp || !Sp.secondi) { $('lettura').textContent = M && Sp ? 'Non ancora misurato' : ''; return }
+  let n = 0;
+  Sp.conteggi.forEach((c, k) => { const e = energia(k); if (e >= fin[0] && e < fin[1]) n += c });
+  const r = n / Sp.secondi, s = Math.sqrt(n) / Sp.secondi, d = s >= 10 || !n ? 0 : Math.min(4, 1 - Math.floor(Math.log10(s)));
+  $('lettura').textContent = (sel ? `X ${mm(M.xs[sel[0]])}, Y ${mm(M.ys[sel[1]])} mm: ` : 'Media: ') + (n ? `${num(r, d)} ± ${num(s, d)}` : '0') + ` conteggi/s in ${num(Sp.secondi)} s`;
+}
+
+/* ---- interazione ---- */
+function scegli(i, j) { sel = [i, j]; disegnaMappa(); aggiorna() }
+$('mappa').onclick = e => {
+  if (!G) return;
+  const i = Math.floor((e.offsetX - G.sx) / G.q), j = G.ny - 1 - Math.floor((e.offsetY - G.su) / G.q);
+  if (i >= 0 && j >= 0 && i < G.nx && j < G.ny) sel && sel[0] == i && sel[1] == j ? $('tutta').click() : scegli(i, j);
+};
+$('mappa').onkeydown = e => {
+  const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[e.key];
+  if (e.key == 'Escape' && sel) $('tutta').click();
+  if (!d || !G) return;
+  e.preventDefault();
+  const [i, j] = sel ? [sel[0] + d[0], sel[1] + d[1]] : [0, 0];
+  if (i >= 0 && j >= 0 && i < G.nx && j < G.ny) scegli(i, j);
+};
+$('tutta').onclick = () => { sel = null; disegnaMappa(); aggiorna() };
+let tr = null;
+$('spettro').onpointerdown = e => {
+  const w = $('spettro').clientWidth, x = e.offsetX, v = [0, 1].map(k => Math.abs(ex(fin[k], w) - x)), k = v[0] < v[1] ? 0 : 1;
+  tr = {x, fermo: v[k] < 16 ? fin[1 - k] : xe(x, w), f: null}; $('spettro').setPointerCapture(e.pointerId);
+};
+$('spettro').onpointermove = e => {
+  if (!tr || Math.abs(e.offsetX - tr.x) < 5 && !tr.f) return;
+  const c = xe(e.offsetX, $('spettro').clientWidth);
+  tr.f = [Math.min(c, tr.fermo), Math.max(c, tr.fermo)]; disegnaSpettro(tr.f);
+  $('e0').value = Math.round(tr.f[0]); $('e1').value = Math.round(tr.f[1]);
+};
+$('spettro').onpointerup = () => { const f = tr && tr.f; tr = null; if (f) finestra(...f) };
+$('spettro').onpointercancel = () => { tr = null; mostraFinestra(); disegnaSpettro() };
+$('e0').onchange = $('e1').onchange = () => finestra(+$('e0').value, +$('e1').value);
+$('scelta').onchange = cambia;
+
+const LIBERA = 'La stampante si muoverà. Hai controllato che la strada sia libera?';
+$('ferma').onclick = () => cmd({cmd: 'ferma'}, 'Fermare al termine del punto in corso?');
+$('riprendi').onclick = () => cmd({cmd: 'riprendi'}, LIBERA);
+$('ricollega').onclick = () => cmd({cmd: 'ricollega'}, 'Ricollegare la stampante? X e Y andranno azzerati di nuovo.');
+$('azzera').onclick = () => cmd({cmd: 'azzera'}, LIBERA);
+$('centro0').onclick = () => cmd({cmd: 'vai', x: 0, y: 0}, LIBERA);
+$('centro').onclick = () => cmd({cmd: 'centro'}, 'Il foro è esattamente sopra il centro della griglia?');
+$('scala').onclick = () => cmd({cmd: 'scala', lx: +$('lx').value, ly: +$('ly').value}, 'Cambiare la scala? Le nuove scansioni non saranno sovrapponibili alle precedenti.');
+document.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.j.split(',').map(Number); cmd({cmd: 'sposta', dx: x * $('d').value, dy: y * $('d').value}) });
+document.querySelectorAll('[data-z]').forEach(b => b.onclick = () => cmd({cmd: 'z', dz: +b.dataset.z}));
+const CAMPI = ['x0', 'x1', 'y0', 'y1', 'passo', 'sosta', 'passate'], par = () => Object.fromEntries(CAMPI.map(k => [k, +$(k).value]));
+function stima() {
+  const p = par(), n = (Math.floor((p.x1 - p.x0) / p.passo + 1e-6) + 1) * (Math.floor((p.y1 - p.y0) / p.passo + 1e-6) + 1), h = n * p.passate * perPunto(p) / 3600;
+  const ok = p.passo > 0 && p.x1 >= p.x0 && p.y1 >= p.y0 && h > 0 && isFinite(h);
+  $('stima').textContent = ok ? `${num(n)} punti${p.passate > 1 ? ' × ' + p.passate : ''} · ${h < 1 ? num(Math.max(1, h * 60)) + ' min' : num(h, 1) + ' h'}` : '';
+}
+CAMPI.forEach(k => $(k).oninput = stima);
+$('giro').onclick = () => cmd({cmd: 'giro', ...par()}, LIBERA);
+$('nuova').onclick = () => cmd({cmd: 'nuova', nome: $('nome').value.trim(), ...par()}, LIBERA);
+
+/* ---- webcam: solo se è sullo schermo ---- */
+let gira = true, inVista = false, scatto = false, tFoto = 0, vecchia = '';
+async function foto() {
+  clearTimeout(tFoto);
+  if (scatto || !gira || !inVista || document.hidden) return;
+  scatto = true; let fra = 400;
+  try {
+    const r = await fetch(url('/foto', {t: Date.now()}), {signal: AbortSignal.timeout(15000)});
+    if (!r.ok) throw 0;
+    const n = URL.createObjectURL(await r.blob());
+    $('video').src = n; $('video').alt = 'Stampante ripresa dalla webcam'; if (vecchia) URL.revokeObjectURL(vecchia); vecchia = n;
+    $('ora').textContent = new Date().toLocaleTimeString('it-IT');
+  } catch { $('ora').textContent = 'Non disponibile'; fra = 3000 }
+  scatto = false; tFoto = setTimeout(foto, fra);
+}
+new IntersectionObserver(v => { inVista = v.at(-1).isIntersecting; foto() }).observe($('video'));
+$('pausa').onclick = () => { gira = !gira; $('pausa').textContent = gira ? 'Pausa' : 'Riprendi'; foto() };
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { leggiStato(); foto() } });
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', disegna);
+let larg = 0;
+new ResizeObserver(() => { if (innerWidth != larg) { larg = innerWidth; disegna() } }).observe(document.body);
+mostraFinestra(); stima(); disegna(); leggiStato();
+setInterval(() => { if (!document.hidden) leggiStato() }, 1000);
+</script>
+</html>
