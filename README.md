@@ -8,7 +8,7 @@ Website: https://becquerello.chicubo.it
 
 ## What it does
 
-The printer moves a collimated spectrometer over an object. At every point the program saves a full energy spectrum, so maps for any energy window can be made after the scan. A web page shows the map while it grows, on a phone or a computer. The page is in Italian.
+The printer moves a collimated spectrometer over an object. At every point the program saves a full energy spectrum, so maps for any energy window can be made after the scan. A web page shows the map while it grows, on a phone or a computer.
 
 ## Hardware
 
@@ -46,7 +46,7 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="f123", MODE="0666"
 
 ## Data
 
-Each scan is a folder with `meta.json` (area, step, energy calibration) and `punti.csv` (one row per stop, with position, live time and the spectrum as `channel:counts`).
+Each scan is a folder with `meta.json` (area, step, energy calibration) and `points.csv` (one row per stop, with position, live time and the spectrum as `channel:counts`).
 
 ## Safety
 

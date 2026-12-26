@@ -1,85 +1,85 @@
 #!/usr/bin/env python3
-"""Scanner gamma: Ender 3 Pro + RadiaCode 110, con pagina web per il controllo a distanza.
+"""Becquerello, collimated gamma scanner: Ender 3 Pro + RadiaCode 110, with a web page for remote control.
 
-  python3 scanner.py --setup     la sera, davanti alla stampante (abilita la Z)
-  python3 scanner.py             uso normale / a distanza (la Z e' bloccata)
-  python3 scanner.py --demo      prova senza hardware
+  python3 scanner.py --setup     in front of the printer (enables the Z axis)
+  python3 scanner.py             normal or remote use (Z axis locked)
+  python3 scanner.py --demo      try it without hardware
 
-La stampante si muove SOLO in X e Y; niente viene mai scaldato.
+Without --setup the printer moves only in X and Y. Nothing is ever heated.
 """
 import argparse, base64, csv, io, json, math, os, random, secrets, threading, time, urllib.request, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-QUI = os.path.dirname(os.path.abspath(__file__))
-DATI = os.path.join(QUI, "scansioni")
-CONF = os.path.join(QUI, "config.json")
-PAGINA = os.path.join(QUI, "pagina.html")
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "scans")
+CONFIG = os.path.join(HERE, "config.json")
+PAGE = os.path.join(HERE, "page.html")
 XMAX = YMAX = 220.0
 FEED = 2400  # mm/min
 
 
-def scrivi_json(p, d):
+def write_json(p, d):
     with open(p + ".tmp", "w") as f:
         json.dump(d, f, indent=1)
     os.replace(p + ".tmp", p)
 
 
-def carica_conf():
-    c = {"cx": None, "cy": None, "sx": 1.0, "sy": 1.0, "chiave": secrets.token_urlsafe(9)}
-    if os.path.exists(CONF):
-        with open(CONF) as f:
+def load_config():
+    c = {"cx": None, "cy": None, "sx": 1.0, "sy": 1.0, "key": secrets.token_urlsafe(9)}
+    if os.path.exists(CONFIG):
+        with open(CONFIG) as f:
             c.update(json.load(f))
-    scrivi_json(CONF, c)
+    write_json(CONFIG, c)
     return c
 
 
-class PosizionePersa(Exception):
+class PositionLost(Exception):
     pass
 
 
-class Stampante:
-    def __init__(self, porta):
+class Printer:
+    def __init__(self, port):
         import serial
         from serial.tools import list_ports
-        if not porta:
+        if not port:
             c = [p.device for p in list_ports.comports()
                  if any(k in p.device for k in ("ttyUSB", "ttyACM", "usbserial", "usbmodem", "wchusb"))
                  or p.device.upper().startswith("COM")]
             if len(c) != 1:
-                raise RuntimeError(f"Porta della stampante non univoca {c}: indicala con --porta")
-            porta = c[0]
-        self.s = serial.Serial(porta, 115200, timeout=1)
-        time.sleep(4)  # la scheda si riavvia all'apertura della porta
+                raise RuntimeError(f"Cannot tell which port is the printer {c}: specify it with --port")
+            port = c[0]
+        self.s = serial.Serial(port, 115200, timeout=1)
+        time.sleep(4)  # the board restarts when the port opens
         self.s.reset_input_buffer()
         for c in ("M104 S0", "M140 S0", "M107", "G21", "G90", "M84 S0", "M204 P300 T300"):
             self.cmd(c)
 
     def cmd(self, c, timeout=60):
         self.s.write((c + "\n").encode())
-        fine = time.monotonic() + timeout
+        deadline = time.monotonic() + timeout
         out = []
-        while time.monotonic() < fine:
+        while time.monotonic() < deadline:
             r = self.s.readline().decode("ascii", "replace").strip()
             if not r:
                 continue
             if r.startswith("ok"):
                 return out + [r]
             if r == "start":
-                raise PosizionePersa("la stampante si e' riavviata")
+                raise PositionLost("the printer has restarted")
             if r.startswith("Error") or "Printer halted" in r:
-                raise PosizionePersa(r)
+                raise PositionLost(r)
             if "busy" in r:
-                fine = time.monotonic() + timeout
+                deadline = time.monotonic() + timeout
             out.append(r)
-        raise PosizionePersa(f"nessuna risposta a {c}")
+        raise PositionLost(f"no reply to {c}")
 
-    def azzera(self):
-        self.cmd("G92 Z100")          # quota fittizia: evita che la Z si muova
+    def home(self):
+        self.cmd("G92 Z100")          # nominal height: keeps the Z axis still
         self.cmd("G28 R0 X Y", 120)
         self.cmd("G90")
 
-    def vai(self, x, y):
+    def go(self, x, y):
         self.cmd(f"G0 X{x:.2f} Y{y:.2f} F{FEED}")
         self.cmd("M400", 90)
 
@@ -91,20 +91,20 @@ class Stampante:
         finally:
             self.cmd("G90")
 
-    def chiudi(self):
+    def close(self):
         self.s.close()
 
 
-class Sonda:
-    def __init__(self, mac=None, silenzio=False):
-        self.mac, self.d, self.silenzio = mac, None, silenzio
+class Probe:
+    def __init__(self, mac=None, quiet=False):
+        self.mac, self.d, self.quiet = mac, None, quiet
 
-    def leggi(self):
+    def read(self):
         try:
             if self.d is None:
                 from radiacode import RadiaCode
                 self.d = RadiaCode(bluetooth_mac=self.mac) if self.mac else RadiaCode()
-                if self.silenzio:
+                if self.quiet:
                     self.d.set_sound_on(False)
                     self.d.set_vibro_on(False)
             s = self.d.spectrum()
@@ -118,37 +118,37 @@ class Sonda:
             raise
 
 
-class FintaStampante:
+class FakePrinter:
     def __init__(self):
         self.x = self.y = 0
 
-    def azzera(self):
+    def home(self):
         time.sleep(.3)
         self.x = self.y = 0
 
-    def vai(self, x, y):
+    def go(self, x, y):
         time.sleep(.01)
         self.x, self.y = x, y
 
     def z(self, d):
         pass
 
-    def chiudi(self):
+    def close(self):
         pass
 
 
-class FintaSonda:
-    SORG = [(75, 75, 200, 59.5), (-45, 45, 9, 239), (-55, -50, 6, 93), (47, 5, 4, 239)]
+class FakeProbe:
+    SOURCES = [(75, 75, 200, 59.5), (-45, 45, 9, 239), (-55, -50, 6, 93), (47, 5, 4, 239)]
 
     def __init__(self, st):
         self.st, self.c, self.t = st, [0] * 1024, time.monotonic()
 
-    def leggi(self):
+    def read(self):
         n = time.monotonic()
         dt = (n - self.t) * 50
         self.t = n
         x, y = self.st.x - 110, self.st.y - 110
-        for sx, sy, r, e in self.SORG + [(x, y, 13, None)]:
+        for sx, sy, r, e in self.SOURCES + [(x, y, 13, None)]:
             m = r * dt * math.exp(-((x - sx) ** 2 + (y - sy) ** 2) / 2 / 25)
             for _ in range(max(0, int(random.gauss(m, math.sqrt(m) + 1e-9) + .5))):
                 en = random.gauss(e, 1.05 * math.sqrt(e)) if e else 20 + random.expovariate(1 / 180)
@@ -158,19 +158,19 @@ class FintaSonda:
         return n, list(self.c), (9.0, 2.4, 0.0)
 
 
-class Scansione:
-    """Una cartella: meta.json + punti.csv (uno spettro completo per ogni sosta)."""
+class Scan:
+    """One folder: meta.json + points.csv (a full spectrum for every stop)."""
 
     def __init__(self, sid):
-        self.id, self.dir = sid, os.path.join(DATI, sid)
+        self.id, self.dir = sid, os.path.join(DATA, sid)
         self.lock = threading.Lock()
         with open(os.path.join(self.dir, "meta.json")) as f:
             self.meta = json.load(f)
         m = self.meta
-        self.xs = griglia(m["x0"], m["x1"], m["passo"])
-        self.ys = griglia(m["y0"], m["y1"], m["passo"])
-        self.acc, self.fatti = {}, 0
-        p = os.path.join(self.dir, "punti.csv")
+        self.xs = grid(m["x0"], m["x1"], m["step"])
+        self.ys = grid(m["y0"], m["y1"], m["step"])
+        self.acc, self.done = {}, 0
+        p = os.path.join(self.dir, "points.csv")
         if os.path.exists(p):
             with open(p, newline="") as f:
                 for r in csv.reader(f):
@@ -178,61 +178,61 @@ class Scansione:
                         if r[0] == "n" or len(r) != 8:
                             continue
                         sp = [tuple(map(int, q.split(":"))) for q in r[7].split()]
-                        self._somma(int(r[1]), int(r[2]), float(r[6]), sp)
-                        self.fatti = int(r[0]) + 1
+                        self._add(int(r[1]), int(r[2]), float(r[6]), sp)
+                        self.done = int(r[0]) + 1
                     except ValueError:
-                        continue  # riga troncata da uno spegnimento
+                        continue  # line cut short by a power loss
 
     @staticmethod
-    def nuova(m):
+    def create(m):
         sid = time.strftime("%Y%m%d-%H%M%S")
-        os.makedirs(os.path.join(DATI, sid))
-        scrivi_json(os.path.join(DATI, sid, "meta.json"), m)
-        with open(os.path.join(DATI, sid, "punti.csv"), "w") as f:
-            f.write("n,ix,iy,x_mm,y_mm,unix,secondi,spettro_canale:conteggi\n")
-        return Scansione(sid)
+        os.makedirs(os.path.join(DATA, sid))
+        write_json(os.path.join(DATA, sid, "meta.json"), m)
+        with open(os.path.join(DATA, sid, "points.csv"), "w") as f:
+            f.write("n,ix,iy,x_mm,y_mm,unix,seconds,spectrum_channel:counts\n")
+        return Scan(sid)
 
-    def _somma(self, ix, iy, dt, sp):
+    def _add(self, ix, iy, dt, sp):
         a = self.acc.setdefault((ix, iy), [0.0, {}])
         a[0] += dt
         for k, v in sp:
             a[1][k] = a[1].get(k, 0) + v
 
-    def totale(self):
-        return len(self.xs) * len(self.ys) * self.meta["passate"]
+    def total(self):
+        return len(self.xs) * len(self.ys) * self.meta["passes"]
 
-    def punto(self, n):
-        """Percorso a serpentina; n e' l'indice globale su tutte le passate."""
+    def point(self, n):
+        """Serpentine path; n is the global index over all passes."""
         n %= len(self.xs) * len(self.ys)
         iy, k = divmod(n, len(self.xs))
         return (k if iy % 2 == 0 else len(self.xs) - 1 - k), iy
 
-    def salva(self, n, ix, iy, dt, sp):
+    def save(self, n, ix, iy, dt, sp):
         with self.lock:
-            with open(os.path.join(self.dir, "punti.csv"), "a", newline="") as f:
+            with open(os.path.join(self.dir, "points.csv"), "a", newline="") as f:
                 csv.writer(f).writerow([n, ix, iy, self.xs[ix], self.ys[iy], int(time.time()), f"{dt:.2f}",
                                         " ".join(f"{k}:{v}" for k, v in sp)])
                 f.flush()
                 os.fsync(f.fileno())
-            self._somma(ix, iy, dt, sp)
-            self.fatti = n + 1
+            self._add(ix, iy, dt, sp)
+            self.done = n + 1
 
     def calib(self, c):
         if "calib" not in self.meta:
             self.meta["calib"] = c
-            scrivi_json(os.path.join(self.dir, "meta.json"), self.meta)
+            write_json(os.path.join(self.dir, "meta.json"), self.meta)
 
-    def canali(self, e0, e1):
+    def channels(self, e0, e1):
         a, b, c = self.meta.get("calib", (0, 2.4, 0))
         return {k for k in range(1024) if e0 <= a + b * k + c * k * k < e1}
 
-    def mappa(self, e0, e1):
-        ch = self.canali(e0, e1)
+    def rate_map(self, e0, e1):
+        ch = self.channels(e0, e1)
         with self.lock:
             return [[(lambda a: None if not a else round(sum(v for k, v in a[1].items() if k in ch) / a[0], 4))(
                 self.acc.get((i, j))) for i in range(len(self.xs))] for j in range(len(self.ys))]
 
-    def spettro(self, ix=None, iy=None):
+    def spectrum(self, ix=None, iy=None):
         with self.lock:
             v = [self.acc[(ix, iy)]] if ix is not None and (ix, iy) in self.acc else \
                 ([] if ix is not None else list(self.acc.values()))
@@ -242,224 +242,224 @@ class Scansione:
                 for k, n in a[1].items():
                     if k < 1024:
                         c[k] += n
-        return {"secondi": t, "conteggi": c, "calib": self.meta.get("calib", (0, 2.4, 0))}
+        return {"seconds": t, "counts": c, "calib": self.meta.get("calib", (0, 2.4, 0))}
 
 
-def griglia(a, b, p):
+def grid(a, b, p):
     return [round(a + i * p, 3) for i in range(int(math.floor((b - a) / p + 1e-6)) + 1)]
 
 
-def numero(d, k, lo, hi):
+def number(d, k, lo, hi):
     v = float(d[k])
     if not (math.isfinite(v) and lo <= v <= hi):
-        raise ValueError(f"{k} deve stare tra {lo} e {hi}")
+        raise ValueError(f"{k} must be between {lo} and {hi}")
     return v
 
 
-class Motore:
+class Engine:
     def __init__(self, a):
-        self.a, self.conf = a, carica_conf()
-        self.mutex = threading.Lock()        # un solo comando di movimento alla volta
+        self.a, self.config = a, load_config()
+        self.mutex = threading.Lock()        # one motion command at a time
         self.stop = threading.Event()
-        self.st = self.sonda = None
-        self.azzerata, self.fase, self.msg, self.pos = False, "ferma", "", None
+        self.st = self.probe = None
+        self.homed, self.phase, self.msg, self.pos = False, "idle", "", None
         self.scan = None
-        os.makedirs(DATI, exist_ok=True)
-        e = self.elenco()
+        os.makedirs(DATA, exist_ok=True)
+        e = self.listing()
         if e:
-            self.scan = Scansione(e[0])
-        self.sonda = None if a.demo else Sonda(a.mac, a.silenzioso)
+            self.scan = Scan(e[0])
+        self.probe = None if a.demo else Probe(a.mac, a.quiet)
         try:
-            self.collega()
+            self.connect()
         except Exception as x:
-            self.msg = f"Stampante non collegata: {x}"
+            self.msg = f"Printer not connected: {x}"
 
-    def elenco(self):
-        return sorted((d for d in os.listdir(DATI) if os.path.exists(os.path.join(DATI, d, "meta.json"))), reverse=True)
+    def listing(self):
+        return sorted((d for d in os.listdir(DATA) if os.path.exists(os.path.join(DATA, d, "meta.json"))), reverse=True)
 
-    def collega(self):
+    def connect(self):
         if self.st:
-            self.st.chiudi()
+            self.st.close()
             self.st = None
-        self.azzerata = False
-        self.st = FintaStampante() if self.a.demo else Stampante(self.a.porta)
+        self.homed = False
+        self.st = FakePrinter() if self.a.demo else Printer(self.a.port)
         if self.a.demo:
-            self.sonda = FintaSonda(self.st)
+            self.probe = FakeProbe(self.st)
 
-    def macchina(self, x, y):
-        c = self.conf
+    def machine(self, x, y):
+        c = self.config
         return c["cx"] + x * c["sx"], c["cy"] + y * c["sy"]
 
-    def dentro(self, x, y):
-        a, b = self.macchina(x, y)
+    def inside(self, x, y):
+        a, b = self.machine(x, y)
         return 0 <= a <= XMAX and 0 <= b <= YMAX
 
-    def muovi(self, a, b):
-        if not self.azzerata:
-            raise ValueError("Prima azzera X e Y")
+    def move(self, a, b):
+        if not self.homed:
+            raise ValueError("Home X and Y first")
         if not (0 <= a <= XMAX and 0 <= b <= YMAX):
-            raise ValueError("Fuori dall'area della stampante")
+            raise ValueError("Outside the printer area")
         try:
-            self.st.vai(a, b)
+            self.st.go(a, b)
         except Exception:
-            self.azzerata = False
+            self.homed = False
             raise
         self.pos = (a, b)
 
-    def comando(self, d):
+    def command(self, d):
         c = d.get("cmd")
-        if c == "ferma":
+        if c == "stop":
             self.stop.set()
-            return "Mi fermo al termine del punto in corso"
-        if self.fase == "scansione" or not self.mutex.acquire(blocking=False):
-            raise ValueError("Occupata: prima ferma la scansione")
-        lascia = True
+            return "Stopping after the current point"
+        if self.phase == "scanning" or not self.mutex.acquire(blocking=False):
+            raise ValueError("Busy: stop the scan first")
+        release = True
         try:
-            if c == "ricollega":
-                self.collega()
-                return "Collegata: ora azzera X e Y"
-            if c == "azzera":
+            if c == "reconnect":
+                self.connect()
+                return "Connected: now home X and Y"
+            if c == "home":
                 if not self.st:
-                    raise ValueError("Stampante non collegata")
-                self.azzerata = False
-                self.st.azzera()
-                self.azzerata, self.pos = True, (0.0, 0.0)
+                    raise ValueError("Printer not connected")
+                self.homed = False
+                self.st.home()
+                self.homed, self.pos = True, (0.0, 0.0)
                 self.msg = ""
-                return "X e Y azzerati"
-            if c == "sposta":
+                return "X and Y homed"
+            if c == "jog":
                 if not self.pos:
-                    raise ValueError("Prima azzera X e Y")
-                self.muovi(self.pos[0] + numero(d, "dx", -50, 50), self.pos[1] + numero(d, "dy", -50, 50))
-                return "Fatto"
+                    raise ValueError("Home X and Y first")
+                self.move(self.pos[0] + number(d, "dx", -50, 50), self.pos[1] + number(d, "dy", -50, 50))
+                return "Done"
             if c == "z":
                 if not self.a.setup:
-                    raise ValueError("La Z e' bloccata: si muove solo con --setup, davanti alla stampante")
-                self.st.z(numero(d, "dz", -10, 10))
-                return "Fatto"
-            if c == "centro":
-                if not self.pos or not self.azzerata:
-                    raise ValueError("Prima azzera X e Y")
-                self.conf["cx"], self.conf["cy"] = self.pos
-                scrivi_json(CONF, self.conf)
-                return "Centro salvato"
-            if c == "scala":
-                self.conf["sx"] = numero(d, "lx", 180, 220) / 200
-                self.conf["sy"] = numero(d, "ly", 180, 220) / 200
-                scrivi_json(CONF, self.conf)
-                return "Scala salvata"
-            if self.conf["cx"] is None:
-                raise ValueError("Prima salva il centro della griglia")
-            if c == "vai":
-                self.muovi(*self.macchina(numero(d, "x", -120, 120), numero(d, "y", -120, 120)))
-                return "Fatto"
-            if not self.azzerata:
-                raise ValueError("Prima azzera X e Y")
-            if c in ("nuova", "giro"):
-                m = {k: numero(d, k, -120, 120) for k in ("x0", "x1", "y0", "y1")}
-                m["passo"] = numero(d, "passo", 1, 50)
-                m["sosta"] = numero(d, "sosta", 1, 3600)
-                m["passate"] = int(numero(d, "passate", 1, 1000))
-                m["nome"] = str(d.get("nome", ""))[:60]
+                    raise ValueError("The Z axis is locked: it moves only with --setup, in front of the printer")
+                self.st.z(number(d, "dz", -10, 10))
+                return "Done"
+            if c == "centre":
+                if not self.pos or not self.homed:
+                    raise ValueError("Home X and Y first")
+                self.config["cx"], self.config["cy"] = self.pos
+                write_json(CONFIG, self.config)
+                return "Centre saved"
+            if c == "scale":
+                self.config["sx"] = number(d, "lx", 180, 220) / 200
+                self.config["sy"] = number(d, "ly", 180, 220) / 200
+                write_json(CONFIG, self.config)
+                return "Scale saved"
+            if self.config["cx"] is None:
+                raise ValueError("Set the grid centre first")
+            if c == "go":
+                self.move(*self.machine(number(d, "x", -120, 120), number(d, "y", -120, 120)))
+                return "Done"
+            if not self.homed:
+                raise ValueError("Home X and Y first")
+            if c in ("new", "dry_run"):
+                m = {k: number(d, k, -120, 120) for k in ("x0", "x1", "y0", "y1")}
+                m["step"] = number(d, "step", 1, 50)
+                m["dwell"] = number(d, "dwell", 1, 3600)
+                m["passes"] = int(number(d, "passes", 1, 1000))
+                m["name"] = str(d.get("name", ""))[:60]
                 if m["x1"] < m["x0"] or m["y1"] < m["y0"]:
-                    raise ValueError("Limiti invertiti")
-                if len(griglia(m["x0"], m["x1"], m["passo"])) * len(griglia(m["y0"], m["y1"], m["passo"])) > 20000:
-                    raise ValueError("Troppi punti")
-                fuori = [(x, y) for x in (m["x0"], m["x1"]) for y in (m["y0"], m["y1"]) if not self.dentro(x, y)]
-                if fuori:
-                    raise ValueError(f"Angoli non raggiungibili dalla stampante: {fuori}. Riduci l'area")
-                if c == "giro":
-                    self.avvia(self.giro, m)
-                    lascia = False
-                    return "Giro di prova avviato"
-                self.scan = Scansione.nuova(m)
-            elif c == "riprendi":
-                if not self.scan or self.scan.fatti >= self.scan.totale():
-                    raise ValueError("Nessuna scansione da riprendere")
+                    raise ValueError("Limits are reversed")
+                if len(grid(m["x0"], m["x1"], m["step"])) * len(grid(m["y0"], m["y1"], m["step"])) > 20000:
+                    raise ValueError("Too many points")
+                outside = [(x, y) for x in (m["x0"], m["x1"]) for y in (m["y0"], m["y1"]) if not self.inside(x, y)]
+                if outside:
+                    raise ValueError(f"Corners out of reach of the printer: {outside}. Reduce the area")
+                if c == "dry_run":
+                    self.launch(self.dry_run, m)
+                    release = False
+                    return "Dry run started"
+                self.scan = Scan.create(m)
+            elif c == "resume":
+                if not self.scan or self.scan.done >= self.scan.total():
+                    raise ValueError("No scan to resume")
             else:
-                raise ValueError("Comando sconosciuto")
-            self.avvia(self.scansiona)
-            lascia = False
-            return "Scansione avviata"
-        except PosizionePersa as x:
-            self.azzerata = False
-            raise ValueError(f"Stampante: {x}. Premi Ricollega e poi Azzera")
+                raise ValueError("Unknown command")
+            self.launch(self.run_scan)
+            release = False
+            return "Scan started"
+        except PositionLost as x:
+            self.homed = False
+            raise ValueError(f"Printer: {x}. Press Reconnect, then Home X and Y")
         finally:
-            if lascia:
+            if release:
                 self.mutex.release()
 
-    def avvia(self, f, *a):
+    def launch(self, f, *a):
         self.stop.clear()
-        self.fase, self.msg = "scansione", ""
+        self.phase, self.msg = "scanning", ""
 
-        def corpo():
+        def body():
             try:
                 f(*a)
-                self.msg = self.msg or ("Fermata" if self.stop.is_set() else "Completata")
+                self.msg = self.msg or ("Stopped" if self.stop.is_set() else "Completed")
             except Exception as x:
-                self.msg = f"Interrotta: {x}"
+                self.msg = f"Interrupted: {x}"
             finally:
-                self.fase = "ferma"
+                self.phase = "idle"
                 self.mutex.release()
-        threading.Thread(target=corpo, daemon=True).start()
+        threading.Thread(target=body, daemon=True).start()
 
-    def giro(self, m):
-        """Tocca bordi e righe ogni 2 cm, senza soste, per controllare gli ingombri."""
-        ys = griglia(m["y0"], m["y1"], 20)
+    def dry_run(self, m):
+        """Visit the edges and a line every 2 cm, without stops, to check for collisions."""
+        ys = grid(m["y0"], m["y1"], 20)
         for i, y in enumerate(ys + [m["y1"]]):
             for x in ((m["x0"], m["x1"]) if i % 2 == 0 else (m["x1"], m["x0"])):
                 if self.stop.is_set():
                     return
-                self.muovi(*self.macchina(x, y))
+                self.move(*self.machine(x, y))
 
-    def leggi(self):
-        """Lettura della sonda con tentativi: un disturbo USB non deve fermare tutto."""
+    def read(self):
+        """Read the probe with retries: a USB glitch must not end the scan."""
         for i in range(20):
             try:
-                return self.sonda.leggi()
+                return self.probe.read()
             except Exception as x:
-                self.msg = f"RadiaCode non risponde, tentativo {i + 1}: {x or type(x).__name__}"
+                self.msg = f"RadiaCode not responding, attempt {i + 1}: {x or type(x).__name__}"
                 if self.stop.wait(10):
                     break
-        raise RuntimeError("RadiaCode non raggiungibile")
+        raise RuntimeError("RadiaCode unreachable")
 
-    def scansiona(self):
+    def run_scan(self):
         s = self.scan
-        sosta = s.meta["sosta"] / (50 if self.a.demo else 1)
-        while s.fatti < s.totale() and not self.stop.is_set():
-            n = s.fatti
-            ix, iy = s.punto(n)
-            self.muovi(*self.macchina(s.xs[ix], s.ys[iy]))
-            t0, c0, cal = self.leggi()
-            if self.stop.wait(sosta):
+        dwell = s.meta["dwell"] / (50 if self.a.demo else 1)
+        while s.done < s.total() and not self.stop.is_set():
+            n = s.done
+            ix, iy = s.point(n)
+            self.move(*self.machine(s.xs[ix], s.ys[iy]))
+            t0, c0, cal = self.read()
+            if self.stop.wait(dwell):
                 break
-            t1, c1, _ = self.leggi()
+            t1, c1, _ = self.read()
             dt = (t1 - t0) * (50 if self.a.demo else 1)
-            if dt > 3 * s.meta["sosta"] + 30 or len(c0) != len(c1):
-                continue  # la sonda e' caduta durante la sosta: ripeti il punto
+            if dt > 3 * s.meta["dwell"] + 30 or len(c0) != len(c1):
+                continue  # the probe dropped out during the stop: repeat the point
             diff = [b - a for a, b in zip(c0, c1)]
             if min(diff) < 0:
-                continue  # spettro azzerato sul dispositivo: ripeti il punto
+                continue  # spectrum reset on the device: repeat the point
             s.calib(cal)
-            s.salva(n, ix, iy, dt, [(k, v) for k, v in enumerate(diff) if v])
+            s.save(n, ix, iy, dt, [(k, v) for k, v in enumerate(diff) if v])
             self.msg = ""
 
-    def stato(self):
+    def status(self):
         s = self.scan
         p = None
-        if self.pos and self.conf["cx"] is not None:
-            p = [round((self.pos[0] - self.conf["cx"]) / self.conf["sx"], 1),
-                 round((self.pos[1] - self.conf["cy"]) / self.conf["sy"], 1)]
-        r = {"fase": self.fase, "msg": self.msg, "azzerata": self.azzerata, "pos": p, "setup": self.a.setup,
-             "collegata": self.st is not None, "centro": self.conf["cx"] is not None,
-             "webcam": self.a.webcam is not None, "scansioni": self.elenco()}
+        if self.pos and self.config["cx"] is not None:
+            p = [round((self.pos[0] - self.config["cx"]) / self.config["sx"], 1),
+                 round((self.pos[1] - self.config["cy"]) / self.config["sy"], 1)]
+        r = {"phase": self.phase, "msg": self.msg, "homed": self.homed, "pos": p, "setup": self.a.setup,
+             "connected": self.st is not None, "centre": self.config["cx"] is not None,
+             "webcam": self.a.webcam is not None, "scans": self.listing()}
         if s:
-            r["scan"] = {"id": s.id, "meta": s.meta, "fatti": s.fatti, "totale": s.totale(),
-                         "ore": round((s.totale() - s.fatti) * (s.meta["sosta"] + 1.2) / 3600, 1)}
+            r["scan"] = {"id": s.id, "meta": s.meta, "done": s.done, "total": s.total(),
+                         "hours": round((s.total() - s.done) * (s.meta["dwell"] + 1.2) / 3600, 1)}
         return r
 
 
-def foto_rete(url):
-    """Scarica una foto JPEG da una telecamera di rete (accesso Basic, se indicato nell'URL)."""
+def network_photo(url):
+    """Fetch a JPEG photo from a network camera (Basic authentication, if given in the URL)."""
     u = urlparse(url)
     q = urllib.request.Request(u._replace(netloc=u.netloc.rpartition("@")[2]).geturl())
     if u.username is not None:
@@ -468,47 +468,47 @@ def foto_rete(url):
     with urllib.request.urlopen(q, timeout=10) as f:
         b = f.read()
     if not b.startswith(b"\xff\xd8"):
-        raise RuntimeError("la webcam non ha restituito una foto")
+        raise RuntimeError("the webcam did not return a photo")
     return b
 
 
-def crea_server(M, porta):
+def make_server(M, port):
     cache = {}
 
-    def prendi(sid):
+    def get_scan(sid):
         if M.scan and (not sid or sid == M.scan.id):
             return M.scan
-        if sid not in M.elenco():
-            raise ValueError("Scansione sconosciuta")
+        if sid not in M.listing():
+            raise ValueError("Unknown scan")
         if sid not in cache:
             cache.clear()
-            cache[sid] = Scansione(sid)
+            cache[sid] = Scan(sid)
         return cache[sid]
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
 
-        def esci(self, cod, tipo, corpo, nome=None):
-            self.send_response(cod)
-            self.send_header("Content-Type", tipo)
-            self.send_header("Content-Length", str(len(corpo)))
+        def reply(self, code, ctype, body, name=None):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
-            if nome:
-                self.send_header("Content-Disposition", f'attachment; filename="{nome}"')
+            if name:
+                self.send_header("Content-Disposition", f'attachment; filename="{name}"')
             self.end_headers()
-            self.wfile.write(corpo)
+            self.wfile.write(body)
 
-        def js(self, d, cod=200):
-            self.esci(cod, "application/json", json.dumps(d).encode())
+        def send_json(self, d, code=200):
+            self.reply(code, "application/json", json.dumps(d).encode())
 
         def ok(self, q):
             k = (q.get("k") or [""])[0]
-            if secrets.compare_digest(k.encode(), M.conf["chiave"].encode()):
+            if secrets.compare_digest(k.encode(), M.config["key"].encode()):
                 return True
             time.sleep(1)
-            self.js({"errore": "Chiave mancante o errata"}, 403)
+            self.send_json({"error": "Missing or wrong key"}, 403)
             return False
 
         def do_GET(self):
@@ -519,27 +519,27 @@ def crea_server(M, porta):
             g = lambda k, d=None: (q.get(k) or [d])[0]
             try:
                 if u.path == "/":
-                    with open(PAGINA, "rb") as f:
-                        return self.esci(200, "text/html; charset=utf-8", f.read())
-                if u.path == "/api/stato":
-                    return self.js(M.stato())
-                if u.path == "/api/mappa":
-                    s = prendi(g("id"))
-                    return self.js({"id": s.id, "xs": s.xs, "ys": s.ys, "meta": s.meta,
-                                    "m": s.mappa(float(g("e0", 0)), float(g("e1", 3000)))})
-                if u.path == "/api/spettro":
-                    s = prendi(g("id"))
-                    return self.js(s.spettro(*((int(g("ix")), int(g("iy"))) if g("ix") else ())))
-                if u.path == "/scarica":
-                    s = prendi(g("id"))
+                    with open(PAGE, "rb") as f:
+                        return self.reply(200, "text/html; charset=utf-8", f.read())
+                if u.path == "/api/status":
+                    return self.send_json(M.status())
+                if u.path == "/api/map":
+                    s = get_scan(g("id"))
+                    return self.send_json({"id": s.id, "xs": s.xs, "ys": s.ys, "meta": s.meta,
+                                    "m": s.rate_map(float(g("e0", 0)), float(g("e1", 3000)))})
+                if u.path == "/api/spectrum":
+                    s = get_scan(g("id"))
+                    return self.send_json(s.spectrum(*((int(g("ix")), int(g("iy"))) if g("ix") else ())))
+                if u.path == "/download":
+                    s = get_scan(g("id"))
                     b = io.BytesIO()
                     with s.lock, zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
-                        for n in ("meta.json", "punti.csv"):
+                        for n in ("meta.json", "points.csv"):
                             z.write(os.path.join(s.dir, n), f"{s.id}/{n}")
-                    return self.esci(200, "application/zip", b.getvalue(), f"scansione_{s.id}.zip")
-                if u.path == "/foto" and M.a.webcam is not None:
+                    return self.reply(200, "application/zip", b.getvalue(), f"scan_{s.id}.zip")
+                if u.path == "/photo" and M.a.webcam is not None:
                     if not M.a.webcam.isdigit():
-                        return self.esci(200, "image/jpeg", foto_rete(M.a.webcam))
+                        return self.reply(200, "image/jpeg", network_photo(M.a.webcam))
                     import cv2
                     v = cv2.VideoCapture(int(M.a.webcam))
                     try:
@@ -548,13 +548,13 @@ def crea_server(M, porta):
                     finally:
                         v.release()
                     if not ok:
-                        raise RuntimeError("webcam non disponibile")
-                    return self.esci(200, "image/jpeg", cv2.imencode(".jpg", im)[1].tobytes())
-                self.js({"errore": "Non trovato"}, 404)
+                        raise RuntimeError("webcam unavailable")
+                    return self.reply(200, "image/jpeg", cv2.imencode(".jpg", im)[1].tobytes())
+                self.send_json({"error": "Not found"}, 404)
             except (BrokenPipeError, ConnectionResetError):
                 pass
             except Exception as x:
-                self.js({"errore": str(x)}, 400)
+                self.send_json({"error": str(x)}, 400)
 
         def do_POST(self):
             u = urlparse(self.path)
@@ -562,36 +562,36 @@ def crea_server(M, porta):
                 return
             try:
                 n = int(self.headers.get("Content-Length", 0))
-                if u.path != "/api/comando" or n > 10000:
-                    raise ValueError("Richiesta non valida")
-                self.js({"ok": M.comando(json.loads(self.rfile.read(n)))})
+                if u.path != "/api/command" or n > 10000:
+                    raise ValueError("Invalid request")
+                self.send_json({"ok": M.command(json.loads(self.rfile.read(n)))})
             except Exception as x:
-                self.js({"errore": str(x)}, 400)
+                self.send_json({"error": str(x)}, 400)
 
-    return ThreadingHTTPServer(("0.0.0.0", porta), H)
+    return ThreadingHTTPServer(("0.0.0.0", port), H)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--setup", action="store_true", help="abilita i movimenti Z (solo davanti alla stampante)")
-    p.add_argument("--porta", help="porta seriale della stampante, es. /dev/ttyUSB0")
-    p.add_argument("--mac", help="indirizzo Bluetooth del RadiaCode (di norma si usa l'USB)")
-    p.add_argument("--webcam", help="numero della webcam USB, es. 0 (richiede opencv), oppure "
-                   "indirizzo di una foto JPEG in rete, es. http://utente:password@IP/image/jpeg.cgi")
-    p.add_argument("--silenzioso", action="store_true", help="spegne suoni e vibrazione del RadiaCode")
+    p.add_argument("--setup", action="store_true", help="enable Z movements (only in front of the printer)")
+    p.add_argument("--port", help="serial port of the printer, e.g. /dev/ttyUSB0")
+    p.add_argument("--mac", help="Bluetooth address of the RadiaCode (USB is the default)")
+    p.add_argument("--webcam", help="USB webcam number, e.g. 0 (needs opencv), or "
+                   "address of a JPEG photo on the network, e.g. http://user:password@IP/image/jpeg.cgi")
+    p.add_argument("--quiet", action="store_true", help="turn off RadiaCode sound and vibration")
     p.add_argument("--http", type=int, default=8080)
     p.add_argument("--demo", action="store_true")
     a = p.parse_args()
-    M = Motore(a)
-    s = crea_server(M, a.http)
-    print(f"\nPagina di controllo:  http://INDIRIZZO-DI-QUESTO-COMPUTER:{a.http}/?k={M.conf['chiave']}\n")
+    M = Engine(a)
+    s = make_server(M, a.http)
+    print(f"\nControl page:  http://ADDRESS-OF-THIS-COMPUTER:{a.http}/?k={M.config['key']}\n")
     if M.msg:
         print(M.msg)
     try:
         s.serve_forever()
     except KeyboardInterrupt:
         M.stop.set()
-        print("Chiusura")
+        print("Closing")
 
 
 if __name__ == "__main__":

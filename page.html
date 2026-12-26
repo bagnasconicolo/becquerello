@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Becquerello</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23fff'/%3E%3Cpath d='M2 4h11v6H2zM19 4h11v6H19z'/%3E%3Cpath d='M14.5 1h3v14h-3z' fill='%23e00000'/%3E%3Cpath d='M3 24h7v6H3zM22 24h7v6h-7z' fill='%230000cc'/%3E%3Cpath d='M11 15h10v15H11z' fill='%23e00000'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#fff;--fg:#000;--muted:#595959;--line:#b8b8b8;--blue:#0000cc;--onblue:#fff;--red:#c80000;--empty:#e4e4e4;--win:rgba(0,0,204,.13)}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f2f2f2;--muted:#a3a3a3;--line:#4a4a4a;--blue:#8fa8ff;--onblue:#000;--red:#ff5c50;--empty:#262626;--win:rgba(143,168,255,.24)}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;max-width:1440px;padding:16px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left));background:var(--bg);color:var(--fg);font:16px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+header{display:flex;align-items:center;gap:12px}
+header svg{height:64px;width:auto;flex:none}
+h1{margin:0;color:var(--blue);font:bold 38px/1 "Times New Roman",Times,"Nimbus Roman",serif;letter-spacing:-.01em}
+header p{margin:5px 0 0;font-size:14px;line-height:1.2}
+h2{margin:0;font-size:16px;font-weight:700}
+button,select,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--fg);border-radius:0;min-height:44px;padding:0 14px}
+button{cursor:pointer;white-space:nowrap}
+button:disabled{opacity:.4;cursor:default}
+.primary{background:var(--blue);border-color:var(--blue);color:var(--onblue)}
+.stop{border-color:var(--red);color:var(--red);font-weight:700}
+a{color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#status{display:grid;grid-template-columns:1fr auto;gap:2px 16px;align-items:center;margin-top:14px;padding:12px 0 0;border-top:3px solid var(--red)}
+#title{font-size:20px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+#detail{color:var(--muted)}
+#actions{grid-column:2;grid-row:1/3}
+#bar{grid-column:1/3;height:6px;margin-top:10px;background:var(--empty)}
+#bar i{display:block;height:100%;width:0;background:var(--blue)}
+#notice{grid-column:1/3;padding-top:8px}
+#notice.err{color:var(--red);font-weight:700}
+main{display:grid;gap:28px;margin-top:20px}
+section{min-width:0}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-bottom:8px}
+.head select{min-width:0;flex:1;max-width:420px;text-overflow:ellipsis}
+#lines{display:flex;flex-wrap:wrap;margin:0 0 12px;padding:1px 0 0 1px}
+#lines button{flex:1 0 auto;margin:-1px 0 0 -1px;padding:5px 10px;line-height:1.2;border-color:var(--line)}
+#lines small{display:block;font-size:13px;color:var(--muted)}
+#lines [aria-pressed=true]{background:var(--blue);color:var(--onblue)}
+#lines [aria-pressed=true] small{color:inherit}
+sup{font-size:.7em;line-height:0}
+canvas{display:block;width:100%}
+#map{cursor:crosshair;touch-action:manipulation}
+#spectrum{cursor:ew-resize;touch-action:pan-y;height:260px}
+.readout{min-height:24px;margin-top:6px}
+.kev{display:flex;align-items:center;gap:8px;margin-top:8px}
+.kev input{width:84px}
+#video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--empty)}
+#clock{color:var(--muted)}
+#controls{margin-top:28px;border-bottom:1px solid var(--line)}
+details{border-top:1px solid var(--line)}
+summary{padding:12px 0;font-weight:700;cursor:pointer}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:12px;max-width:960px;margin-bottom:14px}
+.fields label{font-size:14px;color:var(--muted)}
+.fields input{display:block;width:100%;margin-top:3px;font-size:16px;color:var(--fg)}
+.fields .wide{grid-column:1/-1}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+@media(min-width:960px){
+ body{padding-top:20px}
+ header svg{height:84px}h1{font-size:52px}header p{font-size:17px}
+ main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px 40px;align-items:start;grid-template-rows:auto 1fr}
+ #pm{grid-row:1/3}
+}
+</style>
+
+<header><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="20 -50 472 560"><path d="M256.0 262.0L466.0 367.0L256.0 472.0L46.0 367.0Z" fill="var(--bg)" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 352.0L226.0 367.0L226.0 273.5L196.0 258.5Z" fill="#ffe000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 352.0L226.0 367.0L226.0 273.5L256.0 258.5Z" fill="#ffe000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 243.5L256.0 258.5L226.0 273.5L196.0 258.5Z" fill="#ffe000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 352.0L286.0 367.0L286.0 298.9L256.0 283.9Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 352.0L286.0 367.0L286.0 298.9L316.0 283.9Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 268.9L316.0 283.9L286.0 298.9L256.0 283.9Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M166.0 367.0L196.0 382.0L196.0 297.5L166.0 282.5Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 367.0L196.0 382.0L196.0 297.5L226.0 282.5Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 267.5L226.0 282.5L196.0 297.5L166.0 282.5Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 367.0L256.0 382.0L256.0 147.0L226.0 132.0Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 367.0L256.0 382.0L256.0 147.0L286.0 132.0Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 117.0L286.0 132.0L256.0 147.0L226.0 132.0Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 367.0L316.0 382.0L316.0 326.6L286.0 311.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M346.0 367.0L316.0 382.0L316.0 326.6L346.0 311.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 296.6L346.0 311.6L316.0 326.6L286.0 311.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 382.0L226.0 397.0L226.0 169.9L196.0 154.9Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 382.0L226.0 397.0L226.0 169.9L256.0 154.9Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 139.9L256.0 154.9L226.0 169.9L196.0 154.9Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 382.0L286.0 397.0L286.0 234.3L256.0 219.3Z" fill="#ff8800" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 382.0L286.0 397.0L286.0 234.3L316.0 219.3Z" fill="#ff8800" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 204.3L316.0 219.3L286.0 234.3L256.0 219.3Z" fill="#ff8800" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M166.0 397.0L196.0 412.0L196.0 333.8L166.0 318.8Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 397.0L196.0 412.0L196.0 333.8L226.0 318.8Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 303.8L226.0 318.8L196.0 333.8L166.0 318.8Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 397.0L256.0 412.0L256.0 228.8L226.0 213.8Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 397.0L256.0 412.0L256.0 228.8L286.0 213.8Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 198.8L286.0 213.8L256.0 228.8L226.0 213.8Z" fill="#e00000" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 397.0L316.0 412.0L316.0 365.0L286.0 350.0Z" fill="#0088ff" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M346.0 397.0L316.0 412.0L316.0 365.0L346.0 350.0Z" fill="#0088ff" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 335.0L346.0 350.0L316.0 365.0L286.0 350.0Z" fill="#0088ff" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M196.0 412.0L226.0 427.0L226.0 371.6L196.0 356.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 412.0L226.0 427.0L226.0 371.6L256.0 356.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M226.0 341.6L256.0 356.6L226.0 371.6L196.0 356.6Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 412.0L286.0 427.0L286.0 374.7L256.0 359.7Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M316.0 412.0L286.0 427.0L286.0 374.7L316.0 359.7Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M286.0 344.7L316.0 359.7L286.0 374.7L256.0 359.7Z" fill="#00b050" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M242.0 94.0L176.0 94.0L176.0 48.0L242.0 48.0Z" fill="var(--fg)" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M270.0 94.0L336.0 94.0L336.0 48.0L270.0 48.0Z" fill="var(--fg)" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/><path d="M256.0 132.0L256.0 34.0" stroke="#e00000" stroke-width="13" fill="none"/></svg><div><h1>Becquerello</h1><p>Collimated CNC Gamma Scanner</p></div></header>
+
+<div id="status">
+ <div id="title">Connecting…</div><div id="detail"></div>
+ <div id="actions"><button id="stop" class="stop" hidden>Stop</button><button id="resume" class="primary" hidden>Resume</button></div>
+ <div id="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+ <div id="notice" role="status" hidden></div>
+</div>
+
+<main>
+ <section id="pm">
+  <div class="head"><select id="picker" aria-label="Scan"></select><a id="download">Download</a></div>
+  <div id="lines" role="group" aria-label="Energy window"></div>
+  <canvas id="map" tabindex="0" role="img" aria-label="Count rate map"></canvas>
+  <div id="reading" class="readout" aria-live="polite"></div>
+ </section>
+ <section>
+  <div class="head"><h2 id="spectrumTitle">Spectrum</h2><button id="whole" hidden>Whole area</button></div>
+  <canvas id="spectrum" role="img" aria-label="Energy spectrum"></canvas>
+  <div class="kev"><input id="e0" type="number" inputmode="decimal" aria-label="Minimum energy, keV">–<input id="e1" type="number" inputmode="decimal" aria-label="Maximum energy, keV">keV</div>
+ </section>
+ <section id="pv" hidden>
+  <div class="head"><h2>Webcam</h2><span id="clock"></span><button id="pause">Pause</button></div>
+  <img id="video" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+ </section>
+</main>
+
+<div id="controls" hidden>
+ <details><summary>New scan</summary>
+  <div class="fields">
+   <label>X min, mm<input id="x0" type="number" value="-90"></label><label>X max, mm<input id="x1" type="number" value="90"></label>
+   <label>Y min, mm<input id="y0" type="number" value="-90"></label><label>Y max, mm<input id="y1" type="number" value="75"></label>
+   <label>Step, mm<input id="step" type="number" value="5" min="1"></label><label>Time per point, s<input id="dwell" type="number" value="20" min="1"></label>
+   <label>Passes<input id="passes" type="number" value="1" min="1"></label><label class="wide">Name<input id="name" maxlength="60"></label>
+  </div>
+  <div class="row"><button id="dryRun">Dry run</button><button id="start" class="primary">Start</button><span id="estimate"></span></div>
+ </details>
+ <details><summary>Printer</summary>
+  <div class="row"><button id="reconnect">Reconnect</button><button id="home">Home X and Y</button><button id="goCentre">Go to centre</button></div>
+  <div class="row"><select id="d" aria-label="Distance"><option value="0.5">0.5 mm</option><option value="1">1 mm</option><option value="5" selected>5 mm</option><option value="20">20 mm</option></select><button data-j="-1,0">X −</button><button data-j="1,0">X +</button><button data-j="0,-1">Y −</button><button data-j="0,1">Y +</button></div>
+  <div class="row" id="z" hidden><button data-z="5">Z +5</button><button data-z="1">Z +1</button><button data-z="-1">Z −1</button><button data-z="-0.2">Z −0.2</button></div>
+ </details>
+ <details><summary>Calibration</summary>
+  <div class="row"><button id="centre">Set centre here</button></div>
+  <div class="fields"><label>Measured X side, mm<input id="lx" type="number" value="200" step="0.1"></label><label>Measured Y side, mm<input id="ly" type="number" value="200" step="0.1"></label></div>
+  <div class="row"><button id="scale">Save scale</button></div>
+ </details>
+</div>
+
+<script>
+'use strict';
+const $ = i => document.getElementById(i), K = new URLSearchParams(location.search).get('k') || '';
+const url = (p, o = {}) => p + '?' + new URLSearchParams({k: K, ...o});
+const num = (x, d = 0) => x.toLocaleString('en-GB', {minimumFractionDigits: d, maximumFractionDigits: d}).replace('-', '−');
+const mm = x => num(x, Number.isInteger(x) ? 0 : 1);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const mem = {
+  get(k) { try { return JSON.parse(localStorage.getItem('bq.' + k)) } catch { return null } },
+  set(k, v) { try { localStorage.setItem('bq.' + k, JSON.stringify(v)) } catch {} }
+};
+
+// state
+let S = null, M = null, Sp = null, sel = null, seen = '', inDryRun = false, noticeUntil = 0;
+let win = mem.get('window') || [160, 480];
+const names = mem.get('names') || {};
+
+async function api(p, o) {
+  const r = await fetch(url(p, o), {signal: AbortSignal.timeout(20000)}), d = await r.json();
+  if (!r.ok) throw Error(d.error);
+  return d;
+}
+function notice(t, sticky, err = true) {
+  $('notice').textContent = t; $('notice').hidden = !t; $('notice').className = err ? 'err' : ''; noticeUntil = sticky ? 0 : Date.now() + 8000;
+}
+async function cmd(b, question) {
+  if (question && !confirm(question)) return;
+  if (b.cmd == 'dry_run') inDryRun = true;
+  try {
+    const r = await fetch(url('/api/command'), {method: 'POST', body: JSON.stringify(b)}), d = await r.json();
+    if (!r.ok && b.cmd == 'dry_run') inDryRun = false;
+    notice(d.ok || d.error, false, !r.ok);
+  } catch { notice('No reply: check the status before trying again') }
+  readStatus();
+}
+const when = id => `${id.slice(6, 8)}/${id.slice(4, 6)} ${id.slice(9, 11)}:${id.slice(11, 13)}`;
+const label = id => (names[id] ? names[id] + ' · ' : '') + when(id);
+const perPoint = m => m.dwell + .3 + .02 * m.step;
+function endTime(sec) {
+  const t = new Date(Date.now() + sec * 1000), o = {hour: '2-digit', minute: '2-digit'};
+  if (t.toDateString() != new Date().toDateString()) o.weekday = 'short';
+  return t.toLocaleString('en-GB', o);
+}
+
+function showStatus() {
+  const s = S, c = s.scan, running = s.phase == 'scanning', finished = c && c.done >= c.total;
+  if (!running) inDryRun = false;
+  const dryRun = running && (inDryRun || finished);
+  let t, d = '';
+  if (dryRun) t = 'Dry run';
+  else if (c) {
+    t = c.meta.name || when(c.id);
+    d = `${num(c.done)} of ${num(c.total)} points`;
+    if (c.meta.passes > 1) d += ` · pass ${Math.min(c.meta.passes, Math.floor(c.done * c.meta.passes / c.total) + 1)} of ${c.meta.passes}`;
+    d += running ? ` · ends ${endTime((c.total - c.done) * perPoint(c.meta))}` : finished ? ' · completed' : ' · stopped';
+  } else t = 'No scans';
+  if (!s.connected) d = 'Printer disconnected';
+  else if (!running && !s.homed) d += (d ? ' · ' : '') + 'X and Y not homed';
+  else if (!running && !s.centre) d += (d ? ' · ' : '') + 'centre not set';
+  $('title').textContent = t; $('detail').textContent = d;
+  const q = c && !dryRun ? 100 * c.done / c.total : 0;
+  $('bar').firstElementChild.style.width = q + '%'; $('bar').setAttribute('aria-valuenow', Math.round(q));
+  document.title = (running && !dryRun ? Math.floor(q) + '% · ' : '') + 'Becquerello';
+  $('stop').hidden = !running; $('resume').hidden = running || !c || finished; $('resume').disabled = !s.homed;
+  $('controls').hidden = running; $('z').hidden = !s.setup; $('pv').hidden = !s.webcam;
+  if (s.msg && !['Completed', 'Stopped'].includes(s.msg)) notice(s.msg, true);
+  else if (!noticeUntil || Date.now() > noticeUntil) notice('');
+}
+
+let busy = false;
+async function readStatus() {
+  if (busy) return;
+  busy = true;
+  try {
+    S = await api('/api/status');
+    showStatus();
+    const c = S.scan, list = S.scans.join();
+    if (c && c.meta.name) names[c.id] = c.meta.name;
+    if (list != $('picker').dataset.l) {
+      const previous = $('picker').value;
+      $('picker').dataset.l = list;
+      $('picker').replaceChildren(...S.scans.map(i => new Option(label(i), i)));
+      $('picker').value = c && (S.phase == 'scanning' || !previous) ? c.id : previous;
+      if ($('picker').value != previous) changeScan();
+      findNames();
+    } else if (c && c.id == $('picker').value && c.done != seen) refresh();
+    else drawMap();
+  } catch (e) {
+    const key = /key/.test(e.message);
+    $('title').textContent = key ? 'Wrong access key' : 'Connection lost';
+    $('detail').textContent = S && !key ? 'Data from the last update' : '';
+  }
+  busy = false;
+}
+async function findNames() {
+  for (const i of S.scans) if (!(i in names)) {
+    try { names[i] = (await api('/api/map', {id: i, e0: 0, e1: 0})).meta.name || '' } catch { continue }
+  }
+  mem.set('names', names);
+  for (const o of $('picker').options) o.text = label(o.value);
+}
+
+// data
+let request = 0;
+async function refresh() {
+  const id = $('picker').value, n = ++request;
+  if (!id) return;
+  const doneNow = S && S.scan && S.scan.id == id ? S.scan.done : seen;
+  try {
+    const [m, s] = await Promise.all([
+      api('/api/map', {id, e0: win[0], e1: win[1]}),
+      api('/api/spectrum', {id, ...(sel ? {ix: sel[0], iy: sel[1]} : {})})]);
+    if (n != request) return;
+    M = m; Sp = s; seen = doneNow;
+    draw();
+  } catch (e) { if (n == request) notice('Data not updated: ' + e.message) }
+}
+function changeScan() { sel = null; M = Sp = null; $('download').href = url('/download', {id: $('picker').value}); draw(); refresh() }
+function setWindow(a, b) {
+  a = Math.max(0, Math.round(a)); b = Math.min(3000, Math.round(b));
+  if (!(b > a)) { showWindow(); return }
+  win = [a, b]; mem.set('window', win); showWindow(); refresh();
+}
+function showWindow() {
+  $('e0').value = win[0]; $('e1').value = win[1];
+  for (const b of $('lines').children) b.setAttribute('aria-pressed', b.dataset.f == win.join());
+}
+[['<sup>241</sup>Am', '60 keV', 45, 75], ['<sup>234</sup>Th', '93 keV', 80, 110], ['<sup>226</sup>Ra, <sup>235</sup>U', '186 keV', 165, 210],
+ ['<sup>212</sup>Pb', '239 keV', 210, 270], ['<sup>208</sup>Tl', '583 keV', 530, 640], ['<sup>232</sup>Th series', '160–480 keV', 160, 480], ['All', '20–3000 keV', 20, 3000]
+].forEach(([n, e, a, b]) => {
+  const t = document.createElement('button');
+  t.innerHTML = `${n}<small>${e}</small>`; t.dataset.f = [a, b].join(); t.onclick = () => setWindow(a, b);
+  $('lines').append(t);
+});
+
+// drawing
+const INF = [[0, 0, 4], [40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
+function colour(t) {
+  t = Math.max(0, Math.min(1, t)) * 7;
+  const i = Math.min(6, Math.floor(t));
+  return `rgb(${INF[i].map((a, k) => Math.round(a + (INF[i + 1][k] - a) * (t - i)))})`;
+}
+function prepare(c, h) {
+  const w = c.clientWidth, r = window.devicePixelRatio || 1, W = Math.round(w * r), H = Math.round(h * r);
+  if (c.width != W || c.height != H) { c.width = W; c.height = H }
+  c.style.height = h + 'px';
+  const g = c.getContext('2d');
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  g.font = '13px "Helvetica Neue",Helvetica,Arial,sans-serif'; g.fillStyle = css('--fg');
+  return [g, w];
+}
+function draw() { drawMap(); drawSpectrum(); showReading() }
+
+let G = null;
+function drawMap() {
+  const c = $('map');
+  if (!M) { prepare(c, c.clientHeight || 300); G = null; return }
+  const nx = M.xs.length, ny = M.ys.length, p = M.meta.step, leftX = 54, rightX = 58, topY = 10, bottomY = 40;
+  const q = Math.min((c.clientWidth - leftX - rightX) / nx, Math.max(300, Math.min(innerHeight * .74, 760)) / ny);
+  const [g] = prepare(c, Math.ceil(q * ny) + topY + bottomY), fg = css('--fg'), L = q * nx, A = q * ny;
+  G = {q, leftX, topY, nx, ny};
+  const v = M.m.flat().filter(x => x != null);
+  let lo = v.length ? Math.min(...v) : 0, hi = v.length ? Math.max(...v) : 0;
+  const px = i => Math.round(leftX + i * q), py = j => Math.round(topY + j * q);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = M.m[j][i], a = px(i), b = py(ny - 1 - j);
+    g.fillStyle = x == null ? css('--empty') : colour(hi > lo ? (x - lo) / (hi - lo) : 0);
+    g.fillRect(a, b, px(i + 1) - a, py(ny - j) - b);
+  }
+  g.strokeStyle = fg; g.lineWidth = 1; g.strokeRect(leftX + .5, topY + .5, L, A);
+  // axes in mm, ticks at the point centres
+  const tick = [1, 2, 5, 10, 20, 50].find(t => t >= p && t / p * q >= 38) || 50;
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let t = Math.ceil(M.xs[0] / tick) * tick; t <= M.xs[nx - 1]; t += tick) {
+    const x = leftX + ((t - M.xs[0]) / p + .5) * q;
+    g.fillRect(x, topY + A, 1, 5); g.fillText(mm(t), x, topY + A + 7);
+  }
+  g.fillText('X (mm)', leftX + L / 2, topY + A + 23);
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let t = Math.ceil(M.ys[0] / tick) * tick; t <= M.ys[ny - 1]; t += tick) {
+    const y = topY + (ny - .5 - (t - M.ys[0]) / p) * q;
+    g.fillRect(leftX - 5, y, 5, 1); g.fillText(mm(t), leftX - 7, y);
+  }
+  g.save(); g.translate(7, topY + A / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center';
+  g.fillText('Y (mm)', 0, 0); g.restore();
+  // colour scale
+  if (v.length && hi > lo) {
+    const b = leftX + L + 10;
+    for (let k = 0; k < A; k++) { g.fillStyle = colour(1 - k / A); g.fillRect(b, topY + k, 12, 1.5) }
+    g.strokeRect(b + .5, topY + .5, 12, A);
+    g.fillStyle = fg; g.textAlign = 'left'; const d = hi < 10 ? 2 : hi < 100 ? 1 : 0;
+    g.textBaseline = 'top'; g.fillText(num(hi, d), b + 16, topY); g.fillText('s⁻¹', b + 16, topY + 16);
+    g.textBaseline = 'bottom'; g.fillText(num(lo, d), b + 16, topY + A);
+  }
+  if (sel) {
+    const a = px(sel[0]), b = py(ny - 1 - sel[1]);
+    g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeRect(a, b, q, q); g.lineWidth = 2; g.strokeStyle = '#fff'; g.strokeRect(a, b, q, q);
+  }
+  // printer head
+  if (S && S.pos && S.scan && S.scan.id == M.id) {
+    const x = leftX + ((S.pos[0] - M.xs[0]) / p + .5) * q, y = topY + (ny - .5 - (S.pos[1] - M.ys[0]) / p) * q;
+    if (x >= leftX && y >= topY && x <= leftX + L && y <= topY + A) {
+      const r = Math.max(5, Math.min(q * .32, 12));
+      for (const [w, k] of [[5, '#000'], [2.5, '#00e5ff']]) { g.lineWidth = w; g.strokeStyle = k; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke() }
+    }
+  }
+}
+
+const E0 = 20, E1 = 3000, LEFT = 44, RIGHT = 8, BOTTOM = 38, HEIGHT = 260;
+const ex = (e, w) => LEFT + Math.log(Math.max(e, E0) / E0) / Math.log(E1 / E0) * (w - LEFT - RIGHT);
+const xe = (x, w) => E0 * Math.exp(Math.max(0, Math.min(1, (x - LEFT) / (w - LEFT - RIGHT))) * Math.log(E1 / E0));
+const energy = k => Sp.calib[0] + Sp.calib[1] * k + Sp.calib[2] * k * k;
+function drawSpectrum(draft) {
+  const [g, w] = prepare($('spectrum'), HEIGHT), fg = css('--fg'), base = HEIGHT - BOTTOM, [a, b] = draft || win;
+  g.fillStyle = css('--win'); g.fillRect(ex(a, w), 6, ex(b, w) - ex(a, w), base - 6);
+  g.fillStyle = css('--blue'); g.fillRect(ex(a, w) - 1, 6, 2, base - 6); g.fillRect(ex(b, w) - 1, 6, 2, base - 6);
+  g.fillStyle = fg; g.fillRect(LEFT, base, w - LEFT - RIGHT, 1); g.fillRect(LEFT, 6, 1, base - 6);
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (const e of [30, 60, 100, 200, 500, 1000, 2000]) { g.fillRect(ex(e, w), base, 1, 5); g.fillText(e, ex(e, w), base + 7) }
+  g.fillText('Energy (keV)', LEFT + (w - LEFT - RIGHT) / 2, base + 22);
+  g.save(); g.translate(8, base / 2); g.rotate(-Math.PI / 2); g.textBaseline = 'middle'; g.fillText('Counts / 10 keV', 0, 0); g.restore();
+  if (!Sp || !Sp.seconds) return;
+  const N = 4, r = [];
+  for (let k = 0; k + N <= 1023; k += N) {  // the last channel collects overflows
+    const e = energy(k - .5), f = energy(k + N - .5);
+    if (f > E0 && e < E1) r.push([e, Math.min(f, E1), Sp.counts.slice(k, k + N).reduce((x, y) => x + y, 0) * 10 / (f - e)]);
+  }
+  const top = Math.max(10, ...r.map(x => x[2])) * 1.3, y = c => base - Math.max(0, Math.log(Math.max(c, .5) / .5) / Math.log(top / .5)) * (base - 10);
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let t = 1; t <= top; t *= 10) { g.fillRect(LEFT - 5, y(t), 5, 1); g.fillText(t < 1e4 ? num(t) : t / 1000 + 'k', LEFT - 7, y(t)) }
+  g.strokeStyle = fg; g.lineWidth = 1.4; g.beginPath(); g.moveTo(ex(r[0][0], w), base);
+  for (const [e, f, c] of r) { g.lineTo(ex(e, w), y(c)); g.lineTo(ex(f, w), y(c)) }
+  g.stroke();
+}
+function showReading() {
+  $('whole').hidden = !sel;
+  $('spectrumTitle').textContent = 'Spectrum' + (sel && M ? `, X ${mm(M.xs[sel[0]])} Y ${mm(M.ys[sel[1]])}` : '');
+  if (!M || !Sp || !Sp.seconds) { $('reading').textContent = M && Sp ? 'Not measured yet' : ''; return }
+  let n = 0;
+  Sp.counts.forEach((c, k) => { const e = energy(k); if (e >= win[0] && e < win[1]) n += c });
+  const r = n / Sp.seconds, s = Math.sqrt(n) / Sp.seconds, d = s >= 10 || !n ? 0 : Math.min(4, 1 - Math.floor(Math.log10(s)));
+  $('reading').textContent = (sel ? `X ${mm(M.xs[sel[0]])}, Y ${mm(M.ys[sel[1]])} mm: ` : 'Mean: ') + (n ? `${num(r, d)} ± ${num(s, d)}` : '0') + ` counts/s in ${num(Sp.seconds)} s`;
+}
+
+// interaction
+function choose(i, j) { sel = [i, j]; drawMap(); refresh() }
+$('map').onclick = e => {
+  if (!G) return;
+  const i = Math.floor((e.offsetX - G.leftX) / G.q), j = G.ny - 1 - Math.floor((e.offsetY - G.topY) / G.q);
+  if (i >= 0 && j >= 0 && i < G.nx && j < G.ny) sel && sel[0] == i && sel[1] == j ? $('whole').click() : choose(i, j);
+};
+$('map').onkeydown = e => {
+  const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[e.key];
+  if (e.key == 'Escape' && sel) $('whole').click();
+  if (!d || !G) return;
+  e.preventDefault();
+  const [i, j] = sel ? [sel[0] + d[0], sel[1] + d[1]] : [0, 0];
+  if (i >= 0 && j >= 0 && i < G.nx && j < G.ny) choose(i, j);
+};
+$('whole').onclick = () => { sel = null; drawMap(); refresh() };
+let tr = null;
+$('spectrum').onpointerdown = e => {
+  const w = $('spectrum').clientWidth, x = e.offsetX, v = [0, 1].map(k => Math.abs(ex(win[k], w) - x)), k = v[0] < v[1] ? 0 : 1;
+  tr = {x, fixed: v[k] < 16 ? win[1 - k] : xe(x, w), f: null}; $('spectrum').setPointerCapture(e.pointerId);
+};
+$('spectrum').onpointermove = e => {
+  if (!tr || Math.abs(e.offsetX - tr.x) < 5 && !tr.f) return;
+  const c = xe(e.offsetX, $('spectrum').clientWidth);
+  tr.f = [Math.min(c, tr.fixed), Math.max(c, tr.fixed)]; drawSpectrum(tr.f);
+  $('e0').value = Math.round(tr.f[0]); $('e1').value = Math.round(tr.f[1]);
+};
+$('spectrum').onpointerup = () => { const f = tr && tr.f; tr = null; if (f) setWindow(...f) };
+$('spectrum').onpointercancel = () => { tr = null; showWindow(); drawSpectrum() };
+$('e0').onchange = $('e1').onchange = () => setWindow(+$('e0').value, +$('e1').value);
+$('picker').onchange = changeScan;
+
+const CLEAR = 'The printer will move. Have you checked that its path is clear?';
+$('stop').onclick = () => cmd({cmd: 'stop'}, 'Stop after the current point?');
+$('resume').onclick = () => cmd({cmd: 'resume'}, CLEAR);
+$('reconnect').onclick = () => cmd({cmd: 'reconnect'}, 'Reconnect the printer? X and Y will have to be homed again.');
+$('home').onclick = () => cmd({cmd: 'home'}, CLEAR);
+$('goCentre').onclick = () => cmd({cmd: 'go', x: 0, y: 0}, CLEAR);
+$('centre').onclick = () => cmd({cmd: 'centre'}, 'Is the hole exactly above the centre of the grid?');
+$('scale').onclick = () => cmd({cmd: 'scale', lx: +$('lx').value, ly: +$('ly').value}, 'Change the scale? New scans will not line up with earlier ones.');
+document.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.j.split(',').map(Number); cmd({cmd: 'jog', dx: x * $('d').value, dy: y * $('d').value}) });
+document.querySelectorAll('[data-z]').forEach(b => b.onclick = () => cmd({cmd: 'z', dz: +b.dataset.z}));
+const FIELDS = ['x0', 'x1', 'y0', 'y1', 'step', 'dwell', 'passes'], params = () => Object.fromEntries(FIELDS.map(k => [k, +$(k).value]));
+function estimate() {
+  const p = params(), n = (Math.floor((p.x1 - p.x0) / p.step + 1e-6) + 1) * (Math.floor((p.y1 - p.y0) / p.step + 1e-6) + 1), h = n * p.passes * perPoint(p) / 3600;
+  const ok = p.step > 0 && p.x1 >= p.x0 && p.y1 >= p.y0 && h > 0 && isFinite(h);
+  $('estimate').textContent = ok ? `${num(n)} points${p.passes > 1 ? ' × ' + p.passes : ''} · ${h < 1 ? num(Math.max(1, h * 60)) + ' min' : num(h, 1) + ' h'}` : '';
+}
+FIELDS.forEach(k => $(k).oninput = estimate);
+$('dryRun').onclick = () => cmd({cmd: 'dry_run', ...params()}, CLEAR);
+$('start').onclick = () => cmd({cmd: 'new', name: $('name').value.trim(), ...params()}, CLEAR);
+
+// webcam: only while it is on screen
+let playing = true, visible = false, loading = false, photoTimer = 0, oldUrl = '';
+async function photo() {
+  clearTimeout(photoTimer);
+  if (loading || !playing || !visible || document.hidden) return;
+  loading = true; let delay = 400;
+  try {
+    const r = await fetch(url('/photo', {t: Date.now()}), {signal: AbortSignal.timeout(15000)});
+    if (!r.ok) throw 0;
+    const n = URL.createObjectURL(await r.blob());
+    $('video').src = n; $('video').alt = 'Webcam view of the printer'; if (oldUrl) URL.revokeObjectURL(oldUrl); oldUrl = n;
+    $('clock').textContent = new Date().toLocaleTimeString('en-GB');
+  } catch { $('clock').textContent = 'Unavailable'; delay = 3000 }
+  loading = false; photoTimer = setTimeout(photo, delay);
+}
+new IntersectionObserver(v => { visible = v.at(-1).isIntersecting; photo() }).observe($('video'));
+$('pause').onclick = () => { playing = !playing; $('pause').textContent = playing ? 'Pause' : 'Play'; photo() };
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { readStatus(); photo() } });
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', draw);
+let lastWidth = 0;
+new ResizeObserver(() => { if (innerWidth != lastWidth) { lastWidth = innerWidth; draw() } }).observe(document.body);
+showWindow(); estimate(); draw(); readStatus();
+setInterval(() => { if (!document.hidden) readStatus() }, 1000);
+</script>
+</html>
